@@ -17,7 +17,10 @@ SOURCES = [
 
 def gemini_reply(payload: dict | str, finish: str = "STOP") -> dict:
     text = payload if isinstance(payload, str) else json.dumps(payload)
-    return {"candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": finish}]}
+    return {
+        "candidates": [{"content": {"parts": [{"text": text}]}, "finishReason": finish}],
+        "usageMetadata": {"promptTokenCount": 812, "candidatesTokenCount": 40, "thoughtsTokenCount": 2},
+    }
 
 
 class FakeGemini:
@@ -55,6 +58,7 @@ def test_draft_returns_structured_answer_and_sends_strict_settings():
     body = response.json()
     assert body["answer_type"] == "YES"
     assert body["citations"] == [{"source_id": 11, "quote": "MFA is required for all administrators."}]
+    assert (body["prompt_tokens"], body["output_tokens"]) == (812, 42)
 
     sent = fake.requests[0]
     assert sent["url"].endswith("/models/gemini-3.5-flash-lite:generateContent")

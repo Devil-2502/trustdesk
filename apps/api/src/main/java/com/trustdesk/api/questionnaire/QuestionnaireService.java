@@ -20,6 +20,8 @@ import com.trustdesk.api.excel.ExcelQuestionnaireWriter;
 import com.trustdesk.api.excel.InvalidSpreadsheetException;
 import com.trustdesk.api.excel.ParsedQuestion;
 import com.trustdesk.api.excel.SheetPreview;
+import com.trustdesk.api.library.AnswerLibrary;
+import com.trustdesk.api.library.CitationSnapshot;
 import com.trustdesk.api.storage.FileStorage;
 import com.trustdesk.api.tenant.TenantContext;
 
@@ -32,17 +34,19 @@ public class QuestionnaireService {
     private final QuestionnaireRepository questionnaires;
     private final QuestionRepository questions;
     private final AnswerCitationRepository citations;
+    private final AnswerLibrary library;
     private final ExcelQuestionnaireReader reader;
     private final ExcelQuestionnaireWriter writer;
     private final FileStorage storage;
 
     public QuestionnaireService(QuestionnaireRepository questionnaires, QuestionRepository questions,
-                                AnswerCitationRepository citations,
+                                AnswerCitationRepository citations, AnswerLibrary library,
                                 ExcelQuestionnaireReader reader, ExcelQuestionnaireWriter writer,
                                 FileStorage storage) {
         this.questionnaires = questionnaires;
         this.questions = questions;
         this.citations = citations;
+        this.library = library;
         this.reader = reader;
         this.writer = writer;
         this.storage = storage;
@@ -141,6 +145,7 @@ public class QuestionnaireService {
         Question question = questions.findVisible(questionId, questionnaire.getId())
             .filter(q -> q.getTenantId().equals(TenantContext.requireTenantId()))
             .orElseThrow(() -> new QuestionNotFoundException(questionId));
+        question.requireVersion(request.version());
         question.updateAnswer(request.answer());
         if (question.getAnswer() == null) {
             citations.deleteAllByQuestionId(question.getId()); // xoá câu trả lời thì bỏ luôn trích dẫn
@@ -156,9 +161,18 @@ public class QuestionnaireService {
         Question question = questions.findVisible(questionId, questionnaire.getId())
             .filter(q -> q.getTenantId().equals(TenantContext.requireTenantId()))
             .orElseThrow(() -> new QuestionNotFoundException(questionId));
+        question.requireVersion(request.version());
         question.changeStatus(request.status());
-        return QuestionResponse.from(question, questionnaire.getAnswerColumn(),
-            citations.findAllByQuestionIdOrderByPosition(question.getId()));
+        List<AnswerCitation> cited = citations.findAllByQuestionIdOrderByPosition(question.getId());
+        if (request.status() == QuestionStatus.APPROVED) {
+            // Câu đã duyệt vào kho: lần sau gặp lại câu hỏi này (ở bảng hỏi khác) thì dùng lại, không gọi LLM
+            library.remember(question.getId(), question.getText(), question.getAnswer(), question.getAnswerType(),
+                cited.stream()
+                    .map(c -> new CitationSnapshot(c.getChunkId(), c.getDocumentTitle(), c.getHeading(), c.getQuote(),
+                        c.getPageStart(), c.getPageEnd()))
+                    .toList());
+        }
+        return QuestionResponse.from(question, questionnaire.getAnswerColumn(), cited);
     }
 
     /** Trả về file gốc của khách, đã điền câu trả lời vào cột trả lời. */

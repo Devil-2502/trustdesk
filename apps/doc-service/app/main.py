@@ -131,6 +131,8 @@ class DraftResponse(BaseModel):
     answer: str
     answer_type: str
     citations: list[CitationOut]
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 @lru_cache
@@ -154,4 +156,6 @@ def draft(request: DraftRequest, drafter: GeminiDrafter = Depends(get_drafter)) 
         answer=result.answer,
         answer_type=result.answer_type,
         citations=[CitationOut(**c) for c in result.citations],
+        prompt_tokens=result.prompt_tokens,
+        output_tokens=result.output_tokens,
     )

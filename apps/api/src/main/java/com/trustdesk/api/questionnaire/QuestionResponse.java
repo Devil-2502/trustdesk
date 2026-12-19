@@ -10,10 +10,11 @@ import java.util.List;
  * @param confidence HIGH, MEDIUM, LOW do hệ thống tính; null nếu người sửa tay
  * @param answeredBy AI hoặc HUMAN
  * @param warnings   lý do cần người xem lại
+ * @param version    gửi kèm khi sửa để phát hiện người khác vừa sửa cùng câu
  */
 public record QuestionResponse(Long id, int rowNumber, String location, String text, String answer,
                                QuestionStatus status, String answerType, String confidence, String answeredBy,
-                               List<String> warnings, List<CitationResponse> citations) {
+                               List<String> warnings, List<CitationResponse> citations, long version) {
 
     static QuestionResponse from(Question question, String answerColumn, List<AnswerCitation> citations) {
         int rowNumber = question.getRowIndex() + 1;
@@ -31,6 +32,7 @@ public record QuestionResponse(Long id, int rowNumber, String location, String t
             question.getConfidence(),
             question.getAnsweredBy(),
             warnings,
-            citations.stream().map(CitationResponse::from).toList());
+            citations.stream().map(CitationResponse::from).toList(),
+            question.getVersion());
     }
 }

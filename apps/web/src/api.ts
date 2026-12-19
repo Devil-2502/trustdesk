@@ -58,9 +58,18 @@ export type Question = {
   status: QuestionStatus
   answerType: AnswerType | null
   confidence: Confidence | null
-  answeredBy: 'AI' | 'HUMAN' | null
+  answeredBy: 'AI' | 'HUMAN' | 'LIBRARY' | null
   warnings: string[]
   citations: Citation[]
+  version: number
+}
+
+export type Usage = {
+  llmCalls: number
+  libraryHits: number
+  promptTokens: number
+  outputTokens: number
+  librarySavings: number
 }
 
 export type Draft = {
@@ -219,20 +228,23 @@ export const api = {
 
   questions: (id: number) => json<Question[]>(`/api/questionnaires/${id}/questions`),
 
-  answer: (id: number, questionId: number, answer: string) =>
+  /** version: phiên bản câu hỏi lúc mở ra; có người khác sửa trước thì API trả 409. */
+  answer: (id: number, questionId: number, answer: string, version?: number) =>
     json<Question>(`/api/questionnaires/${id}/questions/${questionId}/answer`, {
       method: 'PUT',
-      body: JSON.stringify({ answer }),
+      body: JSON.stringify({ answer, version }),
     }),
 
   draft: (id: number, questionId: number) =>
     json<Draft>(`/api/questionnaires/${id}/questions/${questionId}/draft`, { method: 'POST' }),
 
-  setStatus: (id: number, questionId: number, status: QuestionStatus) =>
+  setStatus: (id: number, questionId: number, status: QuestionStatus, version?: number) =>
     json<Question>(`/api/questionnaires/${id}/questions/${questionId}/status`, {
       method: 'PUT',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, version }),
     }),
+
+  usage: (id: number) => json<Usage>(`/api/questionnaires/${id}/usage`),
 
   documents: () => json<KnowledgeDocument[]>('/api/documents'),
 

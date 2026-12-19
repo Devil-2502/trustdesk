@@ -21,6 +21,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /** Một câu hỏi, nhớ vị trí dòng trong file gốc để export ghi đúng ô. */
 @Entity
@@ -77,6 +78,11 @@ public class Question extends TenantScopedEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    /** Khoá lạc quan: Hibernate tăng sau mỗi lần sửa; hai transaction cùng sửa thì cái sau thất bại. */
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     protected Question() {
     }
 
@@ -105,6 +111,17 @@ public class Question extends TenantScopedEntity {
     /** Ghi câu trả lời do AI soạn (đã qua kiểm tra). Không ghi đè câu đã được duyệt. */
     public void applyAiDraft(String newAnswer, String answerType, String confidence, QuestionStatus status,
                              List<String> warnings) {
+        applyGenerated("AI", newAnswer, answerType, confidence, status, warnings);
+    }
+
+    /** Ghi câu trả lời lấy từ kho câu trả lời đã duyệt. */
+    public void applyLibraryAnswer(String newAnswer, String answerType, String confidence, QuestionStatus status,
+                                   List<String> warnings) {
+        applyGenerated("LIBRARY", newAnswer, answerType, confidence, status, warnings);
+    }
+
+    private void applyGenerated(String source, String newAnswer, String answerType, String confidence,
+                                QuestionStatus status, List<String> warnings) {
         if (this.status == QuestionStatus.APPROVED) {
             throw new InvalidAnswerStateException("This answer is approved; reopen it before drafting again");
         }
@@ -114,8 +131,15 @@ public class Question extends TenantScopedEntity {
         this.confidence = confidence;
         this.status = this.answer == null ? QuestionStatus.NEEDS_REVIEW : status;
         this.warnings = warnings == null || warnings.isEmpty() ? null : String.join("\n", warnings);
-        this.answeredBy = "AI";
+        this.answeredBy = source;
         this.answeredAt = LocalDateTime.now();
+    }
+
+    /** Ném lỗi nếu người dùng đang sửa trên một phiên bản cũ của câu hỏi. */
+    public void requireVersion(Long expected) {
+        if (expected != null && expected != this.version) {
+            throw new AnswerConflictException();
+        }
     }
 
     /** Duyệt (APPROVED), mở lại (DRAFT) hoặc đánh dấu cần xem lại (NEEDS_REVIEW). */
@@ -175,6 +199,10 @@ public class Question extends TenantScopedEntity {
 
     public String getWarnings() {
         return warnings;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public LocalDateTime getCreatedAt() {

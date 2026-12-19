@@ -71,6 +71,9 @@ class Draft:
     answer: str
     answer_type: str
     citations: list[dict]
+    # Số token Gemini báo lại (để đo chi phí); None nếu không có
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 def build_prompt(question: str, sources: list[Source]) -> str:
@@ -148,4 +151,13 @@ class GeminiDrafter:
             source_id, quote = citation.get("source_id"), citation.get("quote")
             if isinstance(source_id, int) and isinstance(quote, str) and quote.strip():
                 citations.append({"source_id": source_id, "quote": quote})
-        return Draft(model=self.model, answer=data["answer"].strip(), answer_type=answer_type, citations=citations)
+        usage = payload.get("usageMetadata") or {}
+        output = (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0)
+        return Draft(
+            model=self.model,
+            answer=data["answer"].strip(),
+            answer_type=answer_type,
+            citations=citations,
+            prompt_tokens=usage.get("promptTokenCount"),
+            output_tokens=output if usage else None,
+        )
