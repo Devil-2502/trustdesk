@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -28,7 +29,9 @@ public class SearchController {
 
     @GetMapping
     public SearchResponse search(@RequestParam("q") @NotBlank @Size(max = 1000) String query,
-                                 @RequestParam(defaultValue = "6") @Min(1) @Max(20) int k) {
-        return retrieval.search(query.trim(), k);
+                                 @RequestParam(defaultValue = "6") @Min(1) @Max(20) int k,
+                                 @RequestParam(defaultValue = "hybrid")
+                                 @Pattern(regexp = "(?i)hybrid|fulltext|vector") String mode) {
+        return retrieval.search(query.trim(), k, SearchMode.parse(mode));
     }
 }
