@@ -18,6 +18,7 @@ import com.trustdesk.api.excel.InvalidSpreadsheetException;
 import com.trustdesk.api.knowledge.UnsupportedDocumentException;
 import com.trustdesk.api.questionnaire.AnswerConflictException;
 import com.trustdesk.api.questionnaire.InvalidAnswerStateException;
+import com.trustdesk.api.team.InvalidMemberException;
 
 /**
  * Trả lỗi theo chuẩn RFC 9457 (Problem Details). Lớp cha đã xử lý sẵn lỗi validation (400).
@@ -73,6 +74,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleConflict(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
             "This answer was changed by someone else. Reload to see the latest version.");
+    }
+
+    @ExceptionHandler(PermissionDeniedException.class)
+    ProblemDetail handlePermissionDenied(PermissionDeniedException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidMemberException.class)
+    ProblemDetail handleInvalidMember(InvalidMemberException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     @ExceptionHandler(InvalidAnswerStateException.class)

@@ -7,6 +7,8 @@ import { QuestionnairePage } from './pages/QuestionnairePage'
 import { StatusPage } from './pages/StatusPage'
 import { DocumentsPage } from './pages/DocumentsPage'
 import { ClaimsPage } from './pages/ClaimsPage'
+import { ReviewQueuePage } from './pages/ReviewQueuePage'
+import { TeamPage } from './pages/TeamPage'
 import { navigate, useRoute } from './router'
 
 function App() {
@@ -50,11 +52,17 @@ function App() {
           <a href="#/" className={route.page === 'list' || route.page === 'questionnaire' ? 'active' : ''}>
             Bảng câu hỏi
           </a>
+          <a href="#/review" className={route.page === 'review' ? 'active' : ''}>
+            Review
+          </a>
           <a href="#/documents" className={route.page === 'documents' ? 'active' : ''}>
             Tài liệu
           </a>
           <a href="#/claims" className={route.page === 'claims' ? 'active' : ''}>
             Chứng nhận
+          </a>
+          <a href="#/team" className={route.page === 'team' ? 'active' : ''}>
+            Thành viên
           </a>
         </nav>
       }
@@ -78,6 +86,10 @@ function App() {
         <DocumentsPage />
       ) : route.page === 'claims' ? (
         <ClaimsPage />
+      ) : route.page === 'review' ? (
+        <ReviewQueuePage role={me?.role ?? null} />
+      ) : route.page === 'team' ? (
+        <TeamPage role={me?.role ?? null} />
       ) : (
         <ListPage />
       )}

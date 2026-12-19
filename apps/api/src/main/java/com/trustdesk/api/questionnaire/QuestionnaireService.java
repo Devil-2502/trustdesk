@@ -23,6 +23,7 @@ import com.trustdesk.api.excel.SheetPreview;
 import com.trustdesk.api.library.AnswerLibrary;
 import com.trustdesk.api.library.CitationSnapshot;
 import com.trustdesk.api.storage.FileStorage;
+import com.trustdesk.api.team.Permissions;
 import com.trustdesk.api.tenant.TenantContext;
 
 @Service
@@ -35,18 +36,20 @@ public class QuestionnaireService {
     private final QuestionRepository questions;
     private final AnswerCitationRepository citations;
     private final AnswerLibrary library;
+    private final Permissions permissions;
     private final ExcelQuestionnaireReader reader;
     private final ExcelQuestionnaireWriter writer;
     private final FileStorage storage;
 
     public QuestionnaireService(QuestionnaireRepository questionnaires, QuestionRepository questions,
-                                AnswerCitationRepository citations, AnswerLibrary library,
+                                AnswerCitationRepository citations, AnswerLibrary library, Permissions permissions,
                                 ExcelQuestionnaireReader reader, ExcelQuestionnaireWriter writer,
                                 FileStorage storage) {
         this.questionnaires = questionnaires;
         this.questions = questions;
         this.citations = citations;
         this.library = library;
+        this.permissions = permissions;
         this.reader = reader;
         this.writer = writer;
         this.storage = storage;
@@ -145,6 +148,7 @@ public class QuestionnaireService {
         Question question = questions.findVisible(questionId, questionnaire.getId())
             .filter(q -> q.getTenantId().equals(TenantContext.requireTenantId()))
             .orElseThrow(() -> new QuestionNotFoundException(questionId));
+        permissions.requireCanAnswer();
         question.requireVersion(request.version());
         question.updateAnswer(request.answer());
         if (question.getAnswer() == null) {
@@ -161,6 +165,11 @@ public class QuestionnaireService {
         Question question = questions.findVisible(questionId, questionnaire.getId())
             .filter(q -> q.getTenantId().equals(TenantContext.requireTenantId()))
             .orElseThrow(() -> new QuestionNotFoundException(questionId));
+        if (request.status() == QuestionStatus.APPROVED) {
+            permissions.requireCanReview();
+        } else {
+            permissions.requireCanAnswer();
+        }
         question.requireVersion(request.version());
         question.changeStatus(request.status());
         List<AnswerCitation> cited = citations.findAllByQuestionIdOrderByPosition(question.getId());

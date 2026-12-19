@@ -14,7 +14,8 @@ import java.util.List;
  */
 public record QuestionResponse(Long id, int rowNumber, String location, String text, String answer,
                                QuestionStatus status, String answerType, String confidence, String answeredBy,
-                               List<String> warnings, List<CitationResponse> citations, long version) {
+                               List<String> warnings, List<CitationResponse> citations, long version,
+                               Long assigneeId) {
 
     static QuestionResponse from(Question question, String answerColumn, List<AnswerCitation> citations) {
         int rowNumber = question.getRowIndex() + 1;
@@ -33,6 +34,7 @@ public record QuestionResponse(Long id, int rowNumber, String location, String t
             question.getAnsweredBy(),
             warnings,
             citations.stream().map(CitationResponse::from).toList(),
-            question.getVersion());
+            question.getVersion(),
+            question.getAssigneeId());
     }
 }

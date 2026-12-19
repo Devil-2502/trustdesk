@@ -8,7 +8,7 @@ export type Me = {
   email: string
   tenantId: number
   tenantName: string
-  role: string
+  role: Role
 }
 
 export type Questionnaire = {
@@ -62,7 +62,29 @@ export type Question = {
   warnings: string[]
   citations: Citation[]
   version: number
+  assigneeId: number | null
 }
+
+export type Role = 'OWNER' | 'ANSWERER' | 'REVIEWER' | 'VIEWER'
+
+export type Member = { userId: number; email: string; role: Role; you: boolean }
+
+export type ReviewItem = {
+  questionnaireId: number
+  questionnaireName: string
+  questionId: number
+  location: string
+  text: string
+  answer: string | null
+  status: QuestionStatus
+  confidence: Confidence | null
+  answeredBy: 'AI' | 'HUMAN' | 'LIBRARY' | null
+  warningCount: number
+  assigneeId: number | null
+  version: number
+}
+
+export type ReviewPage = { items: ReviewItem[]; total: number; page: number; size: number }
 
 export type Usage = {
   llmCalls: number
@@ -245,6 +267,30 @@ export const api = {
     }),
 
   usage: (id: number) => json<Usage>(`/api/questionnaires/${id}/usage`),
+
+  members: () => json<Member[]>('/api/team/members'),
+
+  addMember: (member: { email: string; role: Role; password?: string }) =>
+    json<Member>('/api/team/members', { method: 'POST', body: JSON.stringify(member) }),
+
+  changeRole: (userId: number, role: Role) =>
+    json<Member>(`/api/team/members/${userId}`, { method: 'PUT', body: JSON.stringify({ role }) }),
+
+  async removeMember(userId: number) {
+    await send(`/api/team/members/${userId}`, { method: 'DELETE' })
+  },
+
+  review(params: { statuses: QuestionStatus[]; assignee: string; page: number }) {
+    const query = new URLSearchParams({ assignee: params.assignee, page: String(params.page), size: '50' })
+    params.statuses.forEach((s) => query.append('status', s))
+    return json<ReviewPage>(`/api/review?${query}`)
+  },
+
+  assign: (questionId: number, userId: number | null, version: number) =>
+    json<ReviewItem>(`/api/questions/${questionId}/assignee`, {
+      method: 'PUT',
+      body: JSON.stringify({ userId, version }),
+    }),
 
   documents: () => json<KnowledgeDocument[]>('/api/documents'),
 

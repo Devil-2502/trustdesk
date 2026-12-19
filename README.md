@@ -60,6 +60,7 @@ flowchart LR
 | Hybrid retrieval fused with Reciprocal Rank Fusion | Full-text catches exact terms (`SOC 2`, `TLS 1.2`), vectors catch paraphrases (`2FA` vs `multi-factor`). RRF merges the two rankings without tuning score scales. |
 | Certification answers are gated by a claims table | Policies go stale. A "Yes" to "Do you have a SOC 2 report?" stays high-confidence only if a non-expired claim is on file; otherwise it is flagged for review. |
 | Approved answers are reused by exact normalized-question hash | Questionnaires repeat the same questions. A SHA-256 of the normalized question (numbering, case, spacing and punctuation removed) finds an approved answer with one indexed lookup and skips the LLM. Matching is deliberately exact: a wrong match would reuse the answer to a different question. |
+| Roles read from the database, not the JWT | A role change takes effect on the next request instead of when the old token expires. Answerers edit, reviewers approve and assign, viewers only read. |
 | Optimistic locking on questions | Two reviewers editing the same answer: the second save gets 409 instead of silently overwriting the first. |
 | Native SQL always filters `tenant_id` explicitly | Hibernate filters do not apply to native queries, so the retrieval SQL carries the tenant condition itself, and a test proves another tenant gets nothing. |
 | Export edits the customer's own workbook | Only answer cells change, so merged cells, dropdowns, styles and other sheets survive. Rebuilding a new file would lose them. |
@@ -95,6 +96,9 @@ More detail in [`docs/`](docs/).
 | `PUT` | `/api/questionnaires/{id}/questions/{qid}/status` | Bearer | Approve (`APPROVED`), reopen (`DRAFT`) or flag (`NEEDS_REVIEW`) an answer |
 | `GET` | `/api/questionnaires/{id}/usage` | Bearer | LLM calls, tokens and answers reused from the library for a questionnaire |
 | `GET` | `/api/library` | Bearer | Approved answers reused for identical questions in later questionnaires |
+| `GET` | `/api/review?status=NEEDS_REVIEW&assignee=me` | Bearer | Review queue across all questionnaires, filtered by status and assignee |
+| `PUT` | `/api/questions/{qid}/assignee` | Bearer | Assign a question to a member (owner or reviewer) |
+| `GET/POST/PUT/DELETE` | `/api/team/members` | Bearer | Team members and roles (owner only for changes) |
 | `GET` | `/api/claims` | Bearer | Certification claims (SOC 2, ISO 27001, PCI DSS) with expiry dates |
 | `PUT` | `/api/claims/{SOC2\|ISO27001\|PCI_DSS}` | Bearer | Record a claim: `held`, `validUntil`, `evidence` |
 | `GET` | `/api/search?q=...&k=6&mode=hybrid` | Bearer | Debug retrieval: the chunks the AI would get, with full-text and vector ranks (`mode`: `hybrid`, `fulltext`, `vector`) |
