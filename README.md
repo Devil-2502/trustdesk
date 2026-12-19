@@ -6,11 +6,17 @@
 
 B2B vendors regularly receive 150–300 question security questionnaires (SIG, CAIQ, custom Excel sheets) from enterprise customers. Filling one in means digging through policies and past answers, and typically takes 5–15 hours. TrustDesk imports the customer's Excel file, drafts each answer from the company's own policies with citations, lets reviewers approve them, and exports the file back in its original format.
 
-> **Status: v0.3 (knowledge base + hybrid retrieval).** Upload policies, then search them with full-text + vector retrieval: on the sample questionnaire, the right policy section is in the top 6 for **20/20** questions ([evaluation](docs/retrieval-eval.md)). LLM-drafted answers with citations come next — see the [roadmap](#roadmap).
+> **Status: v0.4 (AI-drafted answers you can verify).** Upload policies and a customer questionnaire; the AI drafts each answer from your own policies, every citation is checked against the source text, certification answers are gated by expiry dates, and you approve before exporting the original Excel file. Review queue and answer library come next — see the [roadmap](#roadmap).
 
 ---
 
-## What works today (v0.3)
+## What works today (v0.4)
+
+- **AI-drafted answers with verified citations**: for each question, the 6 most relevant policy chunks go to Gemini (structured JSON output, temperature 0). The API then checks every citation: it must point to one of those 6 chunks and the quote must appear **verbatim** in it. Fabricated or paraphrased citations are removed and the answer is sent for review.
+- **Confidence computed by the system, not the model**: HIGH only for a Yes/No backed by verified citations; partial answers, rejected citations or "not enough information" become `NEEDS_REVIEW`.
+- **Says "not enough information" instead of inventing**: questions the policies do not cover are answered as such (checked on two deliberately uncovered questions).
+- **Certification claims with expiry dates**: a "Yes" to a SOC 2 / ISO 27001 / PCI DSS question stays high-confidence only if a non-expired claim is on file. On the sample data, the policy cites a SOC 2 report for Jan–Jun 2025, so the AI's "Yes" is flagged: *SOC 2 evidence expired on 2026-06-30*.
+- **Review workflow**: draft, review, approve; approved answers are locked and cannot be overwritten by the AI. Clicking a citation opens the source passage with the quote highlighted.
 
 - **Knowledge base**: upload policies (`.pdf`, `.docx`, `.md`, `.txt`); they are split into ~500-token chunks along headings and embedded with Gemini (`gemini-embedding-001`, 768 dims).
 - **Hybrid retrieval**: MySQL FULLTEXT + vector similarity, fused with Reciprocal Rank Fusion. Falls back to full-text if embeddings are unavailable.
@@ -32,17 +38,16 @@ B2B vendors regularly receive 150–300 question security questionnaires (SIG, C
 flowchart LR
     U[Browser] --> W[web<br/>React + TypeScript<br/>nginx]
     W -- /api --> A[api<br/>Spring Boot 3<br/>Security · JPA · Flyway]
-    W -- /ai --> D[doc-service<br/>FastAPI<br/>parse · chunk · embed]
-    A --> M[(MySQL 8.4)]
-    A -. week 3+ .-> D
-    A -. week 4+ .-> L[LLM API]
+    A -- parse · embed · draft --> D[doc-service<br/>FastAPI<br/>parse · chunk · embed · draft]
+    A --> M[(MySQL 8.4<br/>FULLTEXT + vectors)]
+    D --> G[Gemini API<br/>embeddings · generateContent]
 ```
 
 | Component | Stack | Responsibility |
 |---|---|---|
 | `apps/web` | React, TypeScript, Vite, nginx | UI; nginx proxies `/api` and `/ai` |
-| `apps/api` | Java 21, Spring Boot 3, Spring Security, JPA, Flyway | Auth, tenancy, questionnaires, LLM orchestration; owns the database |
-| `apps/doc-service` | Python, FastAPI | Stateless document parsing and embeddings (no database writes) |
+| `apps/api` | Java 21, Spring Boot 3, Spring Security, JPA, Flyway | Auth, tenancy, questionnaires, hybrid retrieval, citation verification, claims; owns the database |
+| `apps/doc-service` | Python, FastAPI | Stateless: document parsing and chunking, Gemini embeddings and answer drafting (no database, never trusted) |
 | MySQL | 8.4 | Schema managed by Flyway migrations |
 
 ## Engineering decisions
@@ -128,7 +133,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
 | v0.1 | Monorepo, Docker Compose, CI, JWT auth, multi-tenancy, isolation tests | ✅ |
 | v0.2 | Import/export Excel questionnaires, preserving the original formatting; web UI | ✅ |
 | v0.3 | Upload policies → parse, chunk, embed; hybrid retrieval (full-text + vector), retrieval eval | ✅ |
-| v0.4 | LLM-drafted answers with structured output and a citation verifier | ⏳ |
+| v0.4 | LLM-drafted answers with structured output, citation verifier, certification claims, review UI | ✅ |
 | v0.5 | Review queue and library of approved answers | ⏳ |
 | v0.6 | Background jobs with progress (SSE), LLM evaluation in CI | ⏳ |
 | v1.0 | Public demo mode, deployment | ⏳ |
