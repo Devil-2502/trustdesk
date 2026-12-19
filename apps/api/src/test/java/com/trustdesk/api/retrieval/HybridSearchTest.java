@@ -87,7 +87,8 @@ class HybridSearchTest extends AbstractIntegrationTest {
         when(docService.embed(anyList(), eq("query"), isNull()))
             .thenReturn(new Embeddings("fake", 2, List.of(OTHER)));
 
-        search(token, "How long are backups retained? AES-256")
+        // Chỉ chunk backup chứa "encrypted" và "AES-256"; "are", "with" là stopword nên bị bỏ qua
+        search(token, "Are backups encrypted with AES-256?")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.results[0].heading").value("Backup Policy > Backups"))
             .andExpect(jsonPath("$.results[0].fullTextRank").value(1))
