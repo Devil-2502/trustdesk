@@ -27,11 +27,11 @@ public final class QuestionNormalizer {
             .replace('\u201C', '"')
             .replace('\u201D', '"');
         s = s.replaceAll("\\s+", " ").trim();
-        // Bỏ số thứ tự / mã câu ở đầu: "1.1", "2.3.4)", "Q12:", "#5 -", "No. 3", "AC-2.1", "1)".
+        // Bỏ số thứ tự / mã câu ở đầu: "1.1", "2.3.4)", "Q12:", "#5 -", "No. 3", "AC-2.1", "TPRM-04.", "1)".
         // Số đơn không có dấu chấm/ngoặc ("24 hours...") được giữ lại vì có thể là nội dung câu hỏi.
         s = s.replaceFirst("^(?:(?:q|#|no\\.?)\\s*\\d+(?:[.-]\\d+)*\\s*[.):-]?"
-            + "|(?:[a-z]{1,3}[.-])?\\d+(?:\\.\\d+)+[.):]?"
-            + "|(?:[a-z]{1,3}[.-])?\\d+[.):])\\s+", "");
+            + "|(?:[a-z]{1,5}[.-])?\\d+(?:\\.\\d+)+[.):]?"
+            + "|(?:[a-z]{1,5}[.-])?\\d+[.):])\\s+", "");
         // Bỏ dấu câu ở cuối
         s = s.replaceAll("[\\s?.!:;]+$", "");
         return s;

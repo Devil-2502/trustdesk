@@ -6,11 +6,17 @@
 
 B2B vendors regularly receive 150–300 question security questionnaires (SIG, CAIQ, custom Excel sheets) from enterprise customers. Filling one in means digging through policies and past answers, and typically takes 5–15 hours. TrustDesk imports the customer's Excel file, drafts each answer from the company's own policies with citations, lets reviewers approve them, and exports the file back in its original format.
 
-> **Status: v0.4 (AI-drafted answers you can verify).** Upload policies and a customer questionnaire; the AI drafts each answer from your own policies, every citation is checked against the source text, certification answers are gated by expiry dates, and you approve before exporting the original Excel file. Review queue and answer library come next — see the [roadmap](#roadmap).
+> **Status: v0.5 (team review and an answer library).** Upload policies and a customer questionnaire; the AI drafts each answer from your own policies, every citation is checked against the source text, certification answers are gated by expiry dates, and your team reviews and approves before exporting the original Excel file. Approved answers are reused on the next questionnaire: **85% fewer LLM calls** on a repeat questionnaire. Background jobs come next — see the [roadmap](#roadmap).
 
 ---
 
-## What works today (v0.4)
+## What works today (v0.5)
+
+- **Answer library that pays for itself**: approved answers are stored by a hash of the normalized question (numbering, control IDs like `IAM-02.`, case and punctuation ignored) and reused without calling the LLM. On a second customer's questionnaire with a different layout and wording, 40 of 47 questions came from the library: **85% fewer LLM calls, 6× fewer tokens**. Library answers still go through the certification-expiry check. [Full report](docs/library-savings.md).
+- **Team review**: a review queue across all questionnaires, filtered by status and assignee ("mine", "unassigned"), with pagination. Owners and reviewers assign questions; roles decide who can edit, approve or only read.
+- **No lost edits**: optimistic locking on every question; if two people save the same answer, the second gets a clear conflict instead of overwriting.
+- **Usage you can see**: every LLM call is logged with its token counts; each questionnaire shows LLM calls, tokens and library hits.
+- **Indexes checked with `EXPLAIN`**: the queue queries went from scanning 126 rows to an 11-row index range. [Notes](docs/indexes.md).
 
 - **AI-drafted answers with verified citations**: for each question, the 6 most relevant policy chunks go to Gemini (structured JSON output, temperature 0). The API then checks every citation: it must point to one of those 6 chunks and the quote must appear **verbatim** in it. Fabricated or paraphrased citations are removed and the answer is sent for review.
 - **Confidence computed by the system, not the model**: HIGH only for a Yes/No backed by verified citations; partial answers, rejected citations or "not enough information" become `NEEDS_REVIEW`.
@@ -59,7 +65,7 @@ flowchart LR
 | 404 (not 403) for another tenant's resource | Does not reveal that the id exists. |
 | Hybrid retrieval fused with Reciprocal Rank Fusion | Full-text catches exact terms (`SOC 2`, `TLS 1.2`), vectors catch paraphrases (`2FA` vs `multi-factor`). RRF merges the two rankings without tuning score scales. |
 | Certification answers are gated by a claims table | Policies go stale. A "Yes" to "Do you have a SOC 2 report?" stays high-confidence only if a non-expired claim is on file; otherwise it is flagged for review. |
-| Approved answers are reused by exact normalized-question hash | Questionnaires repeat the same questions. A SHA-256 of the normalized question (numbering, case, spacing and punctuation removed) finds an approved answer with one indexed lookup and skips the LLM. Matching is deliberately exact: a wrong match would reuse the answer to a different question. |
+| Approved answers are reused by exact normalized-question hash | Questionnaires repeat the same questions. A SHA-256 of the normalized question (numbering, control IDs, case, spacing and punctuation removed) finds an approved answer with one indexed lookup and skips the LLM. Matching is deliberately exact: a wrong match would reuse the answer to a different question. |
 | Roles read from the database, not the JWT | A role change takes effect on the next request instead of when the old token expires. Answerers edit, reviewers approve and assign, viewers only read. |
 | Optimistic locking on questions | Two reviewers editing the same answer: the second save gets 409 instead of silently overwriting the first. |
 | Native SQL always filters `tenant_id` explicitly | Hibernate filters do not apply to native queries, so the retrieval SQL carries the tenant condition itself, and a test proves another tenant gets nothing. |
@@ -142,7 +148,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
 | v0.2 | Import/export Excel questionnaires, preserving the original formatting; web UI | ✅ |
 | v0.3 | Upload policies → parse, chunk, embed; hybrid retrieval (full-text + vector), retrieval eval | ✅ |
 | v0.4 | LLM-drafted answers with structured output, citation verifier, certification claims, review UI | ✅ |
-| v0.5 | Review queue and library of approved answers | ⏳ |
+| v0.5 | Review queue, roles, optimistic locking, library of approved answers (85% fewer LLM calls on a repeat questionnaire) | ✅ |
 | v0.6 | Background jobs with progress (SSE), LLM evaluation in CI | ⏳ |
 | v1.0 | Public demo mode, deployment | ⏳ |
 
@@ -154,7 +160,7 @@ apps/
   doc-service/    FastAPI document service
   web/            React frontend
 docs/             guides and architecture decisions
-eval/             AI answer-quality evaluation (v0.6)
+eval/             retrieval eval, answer-library savings, AI answer-quality eval (v0.6)
 samples/          sample questionnaire and policies
 scripts/          smoke tests
 ```
