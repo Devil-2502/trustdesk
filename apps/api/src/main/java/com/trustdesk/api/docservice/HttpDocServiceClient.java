@@ -90,6 +90,24 @@ public class HttpDocServiceClient implements DocServiceClient {
         }
     }
 
+    @Override
+    public DraftResult draft(String question, List<DraftSource> sources) {
+        Map<String, Object> body = Map.of("question", question, "sources", sources);
+        try {
+            return http.post()
+                .uri("/draft")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(DraftResult.class);
+        } catch (RestClientResponseException e) {
+            throw new DraftUnavailableException(
+                "Drafting failed (" + e.getStatusCode().value() + "): " + detail(e));
+        } catch (ResourceAccessException e) {
+            throw new DraftUnavailableException("Document service is not reachable");
+        }
+    }
+
     /** Lấy trường "detail" mà FastAPI trả về khi lỗi, để người dùng biết vì sao. */
     private String detail(RestClientResponseException e) {
         try {

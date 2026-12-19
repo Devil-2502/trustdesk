@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, model_validator
 
 from app.chunking import DEFAULT_MAX_TOKENS, chunk_blocks
+from app.drafting import DraftFormatError, GeminiDrafter, Source
 from app.embeddings import EmbeddingNotConfiguredError, EmbeddingProviderError, GeminiEmbedder, Task
 from app.parsers import DocumentParseError, UnsupportedFormatError, parse
 
@@ -107,3 +108,50 @@ def embed(request: EmbedRequest, embedder: GeminiEmbedder = Depends(get_embedder
         status = 429 if e.status_code == 429 else 502
         raise HTTPException(status_code=status, detail=str(e)) from e
     return EmbedResponse(model=embedder.model, dimensions=embedder.dimensions, vectors=vectors)
+
+
+class SourceIn(BaseModel):
+    id: int
+    heading: str = ""
+    text: str = Field(min_length=1, max_length=20_000)
+
+
+class DraftRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2_000)
+    sources: list[SourceIn] = Field(max_length=20)
+
+
+class CitationOut(BaseModel):
+    source_id: int
+    quote: str
+
+
+class DraftResponse(BaseModel):
+    model: str
+    answer: str
+    answer_type: str
+    citations: list[CitationOut]
+
+
+@lru_cache
+def get_drafter() -> GeminiDrafter:
+    return GeminiDrafter.from_env()
+
+
+@app.post("/draft", response_model=DraftResponse)
+def draft(request: DraftRequest, drafter: GeminiDrafter = Depends(get_drafter)) -> DraftResponse:
+    """Soạn nháp câu trả lời từ các nguồn đã truy xuất. Bên gọi phải tự kiểm tra lại trích dẫn."""
+    try:
+        result = drafter.draft(request.question, [Source(s.id, s.heading, s.text) for s in request.sources])
+    except EmbeddingNotConfiguredError as e:
+        raise HTTPException(status_code=503, detail="LLM is not configured: set GEMINI_API_KEY") from e
+    except EmbeddingProviderError as e:
+        raise HTTPException(status_code=429 if e.status_code == 429 else 502, detail=str(e)) from e
+    except DraftFormatError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    return DraftResponse(
+        model=result.model,
+        answer=result.answer,
+        answer_type=result.answer_type,
+        citations=[CitationOut(**c) for c in result.citations],
+    )

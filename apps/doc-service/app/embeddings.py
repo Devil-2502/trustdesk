@@ -115,4 +115,4 @@ def _error_message(response: httpx.Response) -> str:
     except (ValueError, KeyError, TypeError):
         message = response.text[:200]
     # Không bao giờ đưa API key vào thông báo lỗi
-    return f"Embedding provider returned {response.status_code}: {message}"
+    return f"Gemini returned {response.status_code}: {message}"

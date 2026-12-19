@@ -101,4 +101,32 @@ class HttpDocServiceClientTest {
             .hasMessageContaining("503")
             .hasMessageContaining("GEMINI_API_KEY");
     }
+
+    @Test
+    void draftSendsQuestionAndSourcesAndReadsSnakeCaseFields() {
+        server.expect(requestTo("http://doc-service/draft"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(content().json("""
+                {"question":"Is MFA required?","sources":[{"id":7,"heading":"Auth","text":"MFA is required."}]}"""))
+            .andRespond(withSuccess("""
+                {"model":"gemini","answer":"Yes.","answer_type":"YES",
+                 "citations":[{"source_id":7,"quote":"MFA is required."}]}""", MediaType.APPLICATION_JSON));
+
+        DraftResult draft = client.draft("Is MFA required?", List.of(new DraftSource(7, "Auth", "MFA is required.")));
+
+        assertThat(draft.answerType()).isEqualTo("YES");
+        assertThat(draft.citations()).containsExactly(new DraftCitation(7, "MFA is required."));
+    }
+
+    @Test
+    void draftErrorsBecomeDraftUnavailableWithTheDetail() {
+        server.expect(requestTo("http://doc-service/draft"))
+            .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"detail\":\"quota exceeded\"}"));
+
+        assertThatThrownBy(() -> client.draft("q", List.of()))
+            .isInstanceOf(DraftUnavailableException.class)
+            .hasMessage("Drafting failed (429): quota exceeded");
+    }
 }

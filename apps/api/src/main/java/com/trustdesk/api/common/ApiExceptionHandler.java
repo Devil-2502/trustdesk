@@ -12,6 +12,7 @@ import com.trustdesk.api.auth.InvalidCredentialsException;
 import com.trustdesk.api.auth.TenantAccessDeniedException;
 import com.trustdesk.api.docservice.DocServiceUnavailableException;
 import com.trustdesk.api.docservice.DocumentParseException;
+import com.trustdesk.api.docservice.DraftUnavailableException;
 import com.trustdesk.api.excel.InvalidSpreadsheetException;
 import com.trustdesk.api.knowledge.UnsupportedDocumentException;
 
@@ -56,6 +57,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleDocServiceUnavailable(DocServiceUnavailableException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
             "Document processing is temporarily unavailable, please try again");
+    }
+
+    /** Lỗi từ LLM (hết quota, chưa có key...): báo rõ lý do để người dùng biết thử lại hay cấu hình. */
+    @ExceptionHandler(DraftUnavailableException.class)
+    ProblemDetail handleDraftUnavailable(DraftUnavailableException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 
     @ExceptionHandler(InvalidSpreadsheetException.class)

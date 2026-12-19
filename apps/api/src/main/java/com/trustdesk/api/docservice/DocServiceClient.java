@@ -17,4 +17,11 @@ public interface DocServiceClient {
      * @throws EmbeddingUnavailableException khi chưa cấu hình key, hết quota hoặc Gemini lỗi
      */
     Embeddings embed(List<String> texts, String task, List<String> titles);
+
+    /**
+     * Nhờ LLM soạn nháp câu trả lời từ các đoạn nguồn. Kết quả chưa được tin: phải qua AnswerVerifier.
+     *
+     * @throws DraftUnavailableException khi chưa cấu hình key, hết quota hoặc LLM lỗi
+     */
+    DraftResult draft(String question, List<DraftSource> sources);
 }
