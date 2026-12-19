@@ -1,52 +1,119 @@
 # TrustDesk
-![CI](https://github.com/Devil-2502/trustdesk/actions/workflows/ci.yml/badge.svg)
 
-Web app soạn nháp câu trả lời cho bảng câu hỏi bảo mật (security questionnaire) bằng RAG, có trích dẫn nguồn và người duyệt.
+[![CI](https://github.com/Devil-2502/trustdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/Devil-2502/trustdesk/actions/workflows/ci.yml)
 
-> Đang phát triển. Lộ trình 7 tuần: v0.1 nền móng → v1.0 demo công khai.
+**AI-assisted answering for security questionnaires, with verifiable citations and a human in the loop.**
 
-<!-- Tuần 1 (phần của bạn): viết đoạn giới thiệu vấn đề, tính năng, ảnh chụp màn hình -->
+B2B vendors regularly receive 150–300 question security questionnaires (SIG, CAIQ, custom Excel sheets) from enterprise customers. Filling one in means digging through policies and past answers, and typically takes 5–15 hours. TrustDesk imports the customer's Excel file, drafts each answer from the company's own policies with citations, lets reviewers approve them, and exports the file back in its original format.
 
-## Kiến trúc
+> **Status: v0.1 (foundation).** Multi-tenant backend, JWT auth and tenant isolation are done. The RAG pipeline is next — see the [roadmap](#roadmap).
 
-| Thành phần | Công nghệ | Thư mục |
+---
+
+## What works today (v0.1)
+
+- **Multi-tenant accounts**: one user can belong to several companies, with a different role in each (`OWNER`, `ANSWERER`, `REVIEWER`, `VIEWER`).
+- **JWT authentication**: register, log in, `GET /api/me`; stateless, 1-hour tokens.
+- **Automatic tenant isolation**: every database query is filtered by the caller's tenant without developers writing `WHERE tenant_id = ?`. Proven by integration tests against a real MySQL.
+- **One-command local stack** with Docker Compose, and CI on every pull request.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser] --> W[web<br/>React + TypeScript<br/>nginx]
+    W -- /api --> A[api<br/>Spring Boot 3<br/>Security · JPA · Flyway]
+    W -- /ai --> D[doc-service<br/>FastAPI<br/>parse · chunk · embed]
+    A --> M[(MySQL 8.4)]
+    A -. week 3+ .-> D
+    A -. week 4+ .-> L[LLM API]
+```
+
+| Component | Stack | Responsibility |
 |---|---|---|
-| Frontend | React + TypeScript (Vite) | `apps/web` |
-| Backend | Spring Boot 3, Spring Security, JPA, Flyway | `apps/api` |
-| Doc service | FastAPI (parse, chunk, embed) | `apps/doc-service` |
-| Database | MySQL 8.4 | `docker-compose.yml` |
+| `apps/web` | React, TypeScript, Vite, nginx | UI; nginx proxies `/api` and `/ai` |
+| `apps/api` | Java 21, Spring Boot 3, Spring Security, JPA, Flyway | Auth, tenancy, questionnaires, LLM orchestration; owns the database |
+| `apps/doc-service` | Python, FastAPI | Stateless document parsing and embeddings (no database writes) |
+| MySQL | 8.4 | Schema managed by Flyway migrations |
 
-## Chạy local
+## Engineering decisions
 
-Cần Docker Desktop.
+| Decision | Why |
+|---|---|
+| Tenant filter enabled in a custom `JpaTransactionManager` | Every new transaction (including the ones Spring Data opens for repositories) gets the Hibernate tenant filter. Nobody can forget to filter. |
+| `findVisibleById` (JPQL) instead of `findById` | Hibernate filters do **not** apply to `EntityManager.find()`. A JPQL query does, plus a second tenant check in the service. |
+| 404 (not 403) for another tenant's resource | Does not reveal that the id exists. |
+| Same error for unknown email and wrong password, plus a dummy BCrypt check | Prevents account enumeration by message or by response time. |
+| Password length capped at 72 | BCrypt silently ignores bytes beyond 72. |
+| `VARCHAR` + `CHECK` for roles, not MySQL `ENUM` | Adding a role does not require a table-locking `ALTER TABLE`. |
+| Errors as RFC 9457 Problem Details | One consistent error shape for clients. |
+
+More detail in [`docs/`](docs/).
+
+## API
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/health` | – | Liveness |
+| `POST` | `/api/auth/register` | – | Create user + tenant, returns a token (user becomes `OWNER`) |
+| `POST` | `/api/auth/login` | – | Returns a token; optional `tenantId` to pick a tenant |
+| `GET` | `/api/me` | Bearer | Current user, tenant and role |
+| `POST` | `/api/questionnaires` | Bearer | Create a questionnaire in the caller's tenant |
+| `GET` | `/api/questionnaires` | Bearer | List the caller's tenant's questionnaires |
+| `GET` | `/api/questionnaires/{id}` | Bearer | Get one (404 if it belongs to another tenant) |
+
+## Run locally
+
+Requires Docker Desktop.
 
 ```bash
-cp .env.example .env        # rồi đổi mật khẩu trong .env
+cp .env.example .env          # then change the passwords and JWT_SECRET
 docker compose up --build
 ```
 
-| Địa chỉ | Nội dung |
+| URL | What |
 |---|---|
-| http://localhost:3000 | Web (trang trạng thái hệ thống) |
+| http://localhost:3000 | Web (system status page) |
 | http://localhost:8080/api/health | API |
 | http://localhost:8000/health | Doc service |
 
-## Chạy test
+If port 3306 is taken by another MySQL, set `MYSQL_HOST_PORT` in `.env`.
+
+## Tests
 
 ```bash
-cd apps/api && mvn verify
+cd apps/api && mvn verify                                   # unit + Testcontainers integration tests
 cd apps/doc-service && pip install -r requirements-dev.txt && pytest
-cd apps/web && npm ci && npm run build
+cd apps/web && npm ci && npm run lint && npm run build
 ```
 
-## Cấu trúc thư mục
+End-to-end smoke test against the running stack (Windows PowerShell), 13 checks covering auth and tenant isolation:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
+```
+
+## Roadmap
+
+| Version | Scope | Status |
+|---|---|---|
+| v0.1 | Monorepo, Docker Compose, CI, JWT auth, multi-tenancy, isolation tests | ✅ |
+| v0.2 | Import/export Excel questionnaires, preserving the original formatting | ⏳ |
+| v0.3 | Upload policies → parse, chunk, embed; hybrid retrieval (full-text + vector) | ⏳ |
+| v0.4 | LLM-drafted answers with structured output and a citation verifier | ⏳ |
+| v0.5 | Review queue and library of approved answers | ⏳ |
+| v0.6 | Background jobs with progress (SSE), LLM evaluation in CI | ⏳ |
+| v1.0 | Public demo mode, deployment | ⏳ |
+
+## Project structure
 
 ```
 apps/
-  api/            Spring Boot
-  doc-service/    FastAPI
-  web/            React
-docs/             hướng dẫn, quyết định kiến trúc (ADR)
-eval/             bộ đánh giá chất lượng AI
-samples/          dữ liệu mẫu công khai
+  api/            Spring Boot backend
+  doc-service/    FastAPI document service
+  web/            React frontend
+docs/             guides and architecture decisions
+eval/             AI answer-quality evaluation (v0.6)
+samples/          public sample data (CAIQ, sample policies)
+scripts/          smoke tests
 ```
