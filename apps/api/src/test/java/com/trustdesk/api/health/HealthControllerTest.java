@@ -11,9 +11,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.trustdesk.api.config.SecurityConfig;
+import com.trustdesk.api.security.JwtService;
 
-@WebMvcTest(HealthController.class)
-@Import(SecurityConfig.class)
+@WebMvcTest(controllers = HealthController.class,
+            properties = "trustdesk.jwt.secret=test-secret-test-secret-test-secret-0001")
+@Import({SecurityConfig.class, JwtService.class})
 class HealthControllerTest {
 
     @Autowired
@@ -27,8 +29,14 @@ class HealthControllerTest {
     }
 
     @Test
-    void otherEndpointsRequireAuthentication() throws Exception {
-        mockMvc.perform(get("/api/questionnaires"))
-            .andExpect(status().is4xxClientError());
+    void otherEndpointsReturn401WithoutToken() throws Exception {
+        mockMvc.perform(get("/api/me"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void invalidTokenReturns401() throws Exception {
+        mockMvc.perform(get("/api/me").header("Authorization", "Bearer not-a-real-token"))
+            .andExpect(status().isUnauthorized());
     }
 }

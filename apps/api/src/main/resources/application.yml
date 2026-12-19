@@ -21,3 +21,8 @@ management:
     web:
       exposure:
         include: health
+
+trustdesk:
+  jwt:
+    secret: ${JWT_SECRET}   # bắt buộc, tối thiểu 32 ký tự; thiếu thì app dừng ngay lúc khởi động
+    ttl: PT1H               # token hết hạn sau 1 giờ
