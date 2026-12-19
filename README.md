@@ -1,4 +1,5 @@
 # TrustDesk
+![CI](https://github.com/Devil-2502/trustdesk/actions/workflows/ci.yml/badge.svg)
 
 Web app soạn nháp câu trả lời cho bảng câu hỏi bảo mật (security questionnaire) bằng RAG, có trích dẫn nguồn và người duyệt.
 
