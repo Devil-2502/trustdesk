@@ -1,0 +1,24 @@
+# Secrets
+.env
+
+# Java
+target/
+*.iml
+.idea/
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Archives
+*.zip
