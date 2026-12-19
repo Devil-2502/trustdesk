@@ -147,6 +147,15 @@ Check "Chunks keep their headings" ($chunks.Count -eq 8 -and $chunks[3].heading 
 
 Check "Tenant B gets 404 for tenant A's document" ((Get-Status { Invoke-RestMethod "$base/api/documents/$($doc.id)/chunks" -Headers $headersB }) -eq 404)
 
+$found = $null
+try { $found = Invoke-RestMethod "$base/api/search?q=$([uri]::EscapeDataString('Is MFA required for administrative access?'))" -Headers $headersA } catch {}
+Check "Search finds the MFA section first" ($found -and $found.results.Count -gt 0 -and $found.results[0].heading -eq "Access Control Policy > 3. Authentication")
+if ($found) { Write-Host "       (vector search: $($found.vectorSearch))" -ForegroundColor DarkGray }
+
+$foundB = $null
+try { $foundB = Invoke-RestMethod "$base/api/search?q=MFA" -Headers $headersB } catch {}
+Check "Tenant B's search sees none of tenant A's chunks" ($foundB -and $foundB.results.Count -eq 0)
+
 Write-Host ""
 if ($script:failed) { Write-Host "Some checks FAILED" -ForegroundColor Red; exit 1 }
 Write-Host "All checks passed" -ForegroundColor Green

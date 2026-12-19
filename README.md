@@ -48,6 +48,8 @@ flowchart LR
 | Tenant filter enabled in a custom `JpaTransactionManager` | Every new transaction (including the ones Spring Data opens for repositories) gets the Hibernate tenant filter. Nobody can forget to filter. |
 | `findVisibleById` (JPQL) instead of `findById` | Hibernate filters do **not** apply to `EntityManager.find()`. A JPQL query does, plus a second tenant check in the service. |
 | 404 (not 403) for another tenant's resource | Does not reveal that the id exists. |
+| Hybrid retrieval fused with Reciprocal Rank Fusion | Full-text catches exact terms (`SOC 2`, `TLS 1.2`), vectors catch paraphrases (`2FA` vs `multi-factor`). RRF merges the two rankings without tuning score scales. |
+| Native SQL always filters `tenant_id` explicitly | Hibernate filters do not apply to native queries, so the retrieval SQL carries the tenant condition itself, and a test proves another tenant gets nothing. |
 | Export edits the customer's own workbook | Only answer cells change, so merged cells, dropdowns, styles and other sheets survive. Rebuilding a new file would lose them. |
 | Same error for unknown email and wrong password, plus a dummy BCrypt check | Prevents account enumeration by message or by response time. |
 | Password length capped at 72 | BCrypt silently ignores bytes beyond 72. |
@@ -77,6 +79,7 @@ More detail in [`docs/`](docs/).
 | `GET` | `/api/documents` | Bearer | List the tenant's documents |
 | `GET` | `/api/documents/{id}/chunks` | Bearer | See how a document was chunked |
 | `DELETE` | `/api/documents/{id}` | Bearer | Remove a document and its chunks |
+| `GET` | `/api/search?q=...&k=6` | Bearer | Debug hybrid retrieval: the chunks the AI would get, with full-text and vector ranks |
 
 ## Run locally
 
