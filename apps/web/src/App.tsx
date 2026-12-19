@@ -1,64 +1,78 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import './App.css'
-
-type Status = 'checking' | 'up' | 'down'
-
-type Service = {
-  name: string
-  url: string
-}
-
-const SERVICES: Service[] = [
-  { name: 'API (Spring Boot)', url: '/api/health' },
-  { name: 'Doc service (FastAPI)', url: '/ai/health' },
-]
-
-async function check(url: string): Promise<Status> {
-  try {
-    const res = await fetch(url)
-    return res.ok ? 'up' : 'down'
-  } catch {
-    return 'down'
-  }
-}
+import { api, getToken, setToken, setUnauthorizedHandler, type Me } from './api'
+import { LoginPage } from './pages/LoginPage'
+import { ListPage } from './pages/ListPage'
+import { QuestionnairePage } from './pages/QuestionnairePage'
+import { StatusPage } from './pages/StatusPage'
+import { navigate, useRoute } from './router'
 
 function App() {
-  const [statuses, setStatuses] = useState<Record<string, Status>>(
-    Object.fromEntries(SERVICES.map((s) => [s.name, 'checking'])),
-  )
+  const route = useRoute()
+  const [token, setTokenState] = useState(getToken)
+  const [me, setMe] = useState<Me | null>(null)
 
-  useEffect(() => {
-    SERVICES.forEach(async (s) => {
-      const status = await check(s.url)
-      setStatuses((prev) => ({ ...prev, [s.name]: status }))
-    })
+  const logout = useCallback(() => {
+    setToken(null)
+    setTokenState(null)
+    setMe(null)
   }, [])
 
-  return (
-    <main className="container">
-      <h1>TrustDesk</h1>
-      <p className="subtitle">
-        Soạn câu trả lời cho bảng câu hỏi bảo mật, có trích dẫn nguồn.
-      </p>
+  // Token hết hạn (API trả 401) thì quay về trang đăng nhập
+  useEffect(() => setUnauthorizedHandler(logout), [logout])
 
-      <section className="card">
-        <h2>Trạng thái hệ thống</h2>
-        <ul>
-          {SERVICES.map((s) => (
-            <li key={s.name}>
-              <span>{s.name}</span>
-              <span className={`badge ${statuses[s.name]}`}>
-                {statuses[s.name] === 'checking'
-                  ? 'Đang kiểm tra'
-                  : statuses[s.name] === 'up'
-                    ? 'Hoạt động'
-                    : 'Không kết nối'}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
+  useEffect(() => {
+    if (token) api.me().then(setMe).catch(() => {})
+  }, [token])
+
+  function signedIn(newToken: string) {
+    setToken(newToken)
+    setTokenState(newToken)
+    navigate('/')
+  }
+
+  if (route.page === 'status') {
+    return (
+      <Shell>
+        <StatusPage />
+      </Shell>
+    )
+  }
+
+  if (!token) return <LoginPage onToken={signedIn} />
+
+  return (
+    <Shell
+      right={
+        <>
+          {me && (
+            <span className="who">
+              <strong>{me.tenantName}</strong>
+              <span>{me.email}</span>
+            </span>
+          )}
+          <button type="button" className="ghost" onClick={logout}>
+            Đăng xuất
+          </button>
+        </>
+      }
+    >
+      {route.page === 'questionnaire' ? <QuestionnairePage key={route.id} id={route.id} /> : <ListPage />}
+    </Shell>
+  )
+}
+
+function Shell({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <a className="brand" href="#/">
+          <span className="logo">TD</span> TrustDesk
+        </a>
+        <div className="topbar-right">{right}</div>
+      </header>
+      <main className="content">{children}</main>
+    </div>
   )
 }
 
