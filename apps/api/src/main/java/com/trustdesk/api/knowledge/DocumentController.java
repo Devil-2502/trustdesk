@@ -47,6 +47,12 @@ public class DocumentController {
         return service.chunks(id);
     }
 
+    /** Mở đoạn nguồn mà một trích dẫn trỏ tới. */
+    @GetMapping("/chunks/{chunkId}")
+    public SourceChunkResponse chunk(@PathVariable Long chunkId) {
+        return service.chunk(chunkId);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

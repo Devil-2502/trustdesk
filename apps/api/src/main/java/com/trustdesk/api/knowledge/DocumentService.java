@@ -145,6 +145,17 @@ public class DocumentService {
             .toList();
     }
 
+    @Transactional(readOnly = true)
+    public SourceChunkResponse chunk(Long chunkId) {
+        Long tenantId = TenantContext.requireTenantId();
+        DocumentChunk chunk = chunks.findVisibleById(chunkId)
+            .filter(c -> c.getTenantId().equals(tenantId))
+            .orElseThrow(() -> new ChunkNotFoundException(chunkId));
+        KnowledgeDocument document = requireVisible(chunk.getDocumentId());
+        return new SourceChunkResponse(chunk.getId(), document.getId(), document.getTitle(), chunk.getHeading(),
+            chunk.getContent(), chunk.getPageStart(), chunk.getPageEnd());
+    }
+
     public void delete(Long id) {
         String key = transaction.execute(status -> {
             KnowledgeDocument document = requireVisible(id);

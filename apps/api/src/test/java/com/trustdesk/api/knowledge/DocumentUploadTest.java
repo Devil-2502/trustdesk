@@ -150,6 +150,25 @@ class DocumentUploadTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aSingleChunkCanBeOpenedByItsOwnerOnly() throws Exception {
+        String owner = register("Chunk Owner Corp");
+        String other = register("Chunk Other Corp");
+        upload(owner, "policy.md", POLICY).andExpect(status().isCreated());
+        long id = onlyDocumentId(owner);
+        String chunks = mvc.perform(get("/api/documents/{id}/chunks", id).header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+            .andReturn().getResponse().getContentAsString();
+        long chunkId = json.readTree(chunks).get(1).get("id").asLong();
+
+        mvc.perform(get("/api/documents/chunks/{chunkId}", chunkId).header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.documentId").value(id))
+            .andExpect(jsonPath("$.documentTitle").value("Access Control Policy"))
+            .andExpect(jsonPath("$.text").value("MFA is required for all admins."));
+        mvc.perform(get("/api/documents/chunks/{chunkId}", chunkId).header(HttpHeaders.AUTHORIZATION, bearer(other)))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
     void deletingADocumentRemovesItsChunks() throws Exception {
         String token = register("Delete Corp");
         upload(token, "policy.md", POLICY).andExpect(status().isCreated());
