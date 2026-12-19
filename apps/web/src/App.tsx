@@ -5,6 +5,8 @@ import { LoginPage } from './pages/LoginPage'
 import { ListPage } from './pages/ListPage'
 import { QuestionnairePage } from './pages/QuestionnairePage'
 import { StatusPage } from './pages/StatusPage'
+import { DocumentsPage } from './pages/DocumentsPage'
+import { ClaimsPage } from './pages/ClaimsPage'
 import { navigate, useRoute } from './router'
 
 function App() {
@@ -43,6 +45,19 @@ function App() {
 
   return (
     <Shell
+      nav={
+        <nav className="nav">
+          <a href="#/" className={route.page === 'list' || route.page === 'questionnaire' ? 'active' : ''}>
+            Bảng câu hỏi
+          </a>
+          <a href="#/documents" className={route.page === 'documents' ? 'active' : ''}>
+            Tài liệu
+          </a>
+          <a href="#/claims" className={route.page === 'claims' ? 'active' : ''}>
+            Chứng nhận
+          </a>
+        </nav>
+      }
       right={
         <>
           {me && (
@@ -57,18 +72,27 @@ function App() {
         </>
       }
     >
-      {route.page === 'questionnaire' ? <QuestionnairePage key={route.id} id={route.id} /> : <ListPage />}
+      {route.page === 'questionnaire' ? (
+        <QuestionnairePage key={route.id} id={route.id} />
+      ) : route.page === 'documents' ? (
+        <DocumentsPage />
+      ) : route.page === 'claims' ? (
+        <ClaimsPage />
+      ) : (
+        <ListPage />
+      )}
     </Shell>
   )
 }
 
-function Shell({ children, right }: { children: ReactNode; right?: ReactNode }) {
+function Shell({ children, right, nav }: { children: ReactNode; right?: ReactNode; nav?: ReactNode }) {
   return (
     <div className="shell">
       <header className="topbar">
         <a className="brand" href="#/">
           <span className="logo">TD</span> TrustDesk
         </a>
+        {nav}
         <div className="topbar-right">{right}</div>
       </header>
       <main className="content">{children}</main>

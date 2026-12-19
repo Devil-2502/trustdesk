@@ -37,6 +37,18 @@ export type Mapping = {
   startRow: number
 }
 
+export type AnswerType = 'YES' | 'NO' | 'PARTIAL' | 'NOT_ENOUGH_INFORMATION'
+export type Confidence = 'HIGH' | 'MEDIUM' | 'LOW'
+
+export type Citation = {
+  chunkId: number | null
+  documentTitle: string
+  heading: string
+  quote: string
+  pageStart: number | null
+  pageEnd: number | null
+}
+
 export type Question = {
   id: number
   rowNumber: number
@@ -44,6 +56,53 @@ export type Question = {
   text: string
   answer: string | null
   status: QuestionStatus
+  answerType: AnswerType | null
+  confidence: Confidence | null
+  answeredBy: 'AI' | 'HUMAN' | null
+  warnings: string[]
+  citations: Citation[]
+}
+
+export type Draft = {
+  answer: string
+  answerType: AnswerType
+  confidence: Confidence
+  status: QuestionStatus
+  citations: Citation[]
+  rejectedCitations: { chunkId: number; quote: string; reason: string }[]
+  warnings: string[]
+}
+
+export type KnowledgeDocument = {
+  id: number
+  title: string
+  originalFilename: string
+  format: string
+  chunkCount: number
+  embedded: boolean
+  embeddingError: string | null
+  createdAt: string
+}
+
+export type SourceChunk = {
+  id: number
+  documentId: number
+  documentTitle: string
+  heading: string
+  text: string
+  pageStart: number | null
+  pageEnd: number | null
+}
+
+export type Framework = 'SOC2' | 'ISO27001' | 'PCI_DSS'
+
+export type Claim = {
+  framework: Framework
+  name: string
+  held: boolean
+  validUntil: string | null
+  evidence: string | null
+  valid: boolean
 }
 
 const TOKEN_KEY = 'trustdesk.token'
@@ -165,6 +224,38 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ answer }),
     }),
+
+  draft: (id: number, questionId: number) =>
+    json<Draft>(`/api/questionnaires/${id}/questions/${questionId}/draft`, { method: 'POST' }),
+
+  setStatus: (id: number, questionId: number, status: QuestionStatus) =>
+    json<Question>(`/api/questionnaires/${id}/questions/${questionId}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    }),
+
+  documents: () => json<KnowledgeDocument[]>('/api/documents'),
+
+  uploadDocument(file: File) {
+    const form = new FormData()
+    form.append('file', file)
+    return json<KnowledgeDocument>('/api/documents', { method: 'POST', body: form })
+  },
+
+  async deleteDocument(id: number) {
+    await send(`/api/documents/${id}`, { method: 'DELETE' })
+  },
+
+  chunk: (chunkId: number) => json<SourceChunk>(`/api/documents/chunks/${chunkId}`),
+
+  claims: () => json<Claim[]>('/api/claims'),
+
+  putClaim: (framework: Framework, claim: { held: boolean; validUntil: string | null; evidence: string | null }) =>
+    json<Claim>(`/api/claims/${framework}`, { method: 'PUT', body: JSON.stringify(claim) }),
+
+  async deleteClaim(framework: Framework) {
+    await send(`/api/claims/${framework}`, { method: 'DELETE' })
+  },
 
   /** Tải file đã điền. Dùng fetch thay vì thẻ <a href> vì cần gửi kèm header Authorization. */
   async download(id: number, fallbackName: string) {

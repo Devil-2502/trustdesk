@@ -6,12 +6,16 @@ export type Route =
   | { page: 'list' }
   | { page: 'questionnaire'; id: number }
   | { page: 'status' }
+  | { page: 'documents' }
+  | { page: 'claims' }
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/'
   const match = /^\/questionnaires\/(\d+)$/.exec(path)
   if (match) return { page: 'questionnaire', id: Number(match[1]) }
   if (path === '/status') return { page: 'status' }
+  if (path === '/documents') return { page: 'documents' }
+  if (path === '/claims') return { page: 'claims' }
   return { page: 'list' }
 }
 
