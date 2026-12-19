@@ -28,6 +28,7 @@ import com.trustdesk.api.questionnaire.QuestionStatus;
 import com.trustdesk.api.questionnaire.QuestionnaireNotFoundException;
 import com.trustdesk.api.questionnaire.QuestionnaireRepository;
 import com.trustdesk.api.retrieval.RetrievalService;
+import com.trustdesk.api.team.Permissions;
 import com.trustdesk.api.retrieval.RetrievedChunk;
 import com.trustdesk.api.tenant.TenantContext;
 
@@ -54,13 +55,15 @@ public class AnswerDraftService {
     private final RetrievalService retrieval;
     private final DocServiceClient docService;
     private final AnswerVerifier verifier;
+    private final Permissions permissions;
     private final Clock clock;
     private final TransactionTemplate transaction;
 
     public AnswerDraftService(QuestionnaireRepository questionnaires, QuestionRepository questions,
                               AnswerCitationRepository citations, ClaimRepository claims, AnswerUsageRepository usage,
                               AnswerLibrary library, RetrievalService retrieval, DocServiceClient docService,
-                              AnswerVerifier verifier, Clock clock, PlatformTransactionManager transactionManager) {
+                              AnswerVerifier verifier, Permissions permissions, Clock clock,
+                              PlatformTransactionManager transactionManager) {
         this.questionnaires = questionnaires;
         this.questions = questions;
         this.citations = citations;
@@ -70,11 +73,13 @@ public class AnswerDraftService {
         this.retrieval = retrieval;
         this.docService = docService;
         this.verifier = verifier;
+        this.permissions = permissions;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
     public VerifiedDraft draft(Long questionnaireId, Long questionId) {
+        permissions.requireCanAnswer();
         // 1. Đọc câu hỏi; câu đã duyệt thì dừng luôn
         String questionText = transaction.execute(status -> {
             Question question = loadQuestion(questionnaireId, questionId);

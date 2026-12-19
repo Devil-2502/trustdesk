@@ -78,6 +78,10 @@ public class Question extends TenantScopedEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    /** Thành viên được giao trả lời câu này; null nếu chưa giao. */
+    @Column(name = "assignee_id")
+    private Long assigneeId;
+
     /** Khoá lạc quan: Hibernate tăng sau mỗi lần sửa; hai transaction cùng sửa thì cái sau thất bại. */
     @Version
     @Column(nullable = false)
@@ -203,6 +207,14 @@ public class Question extends TenantScopedEntity {
 
     public long getVersion() {
         return version;
+    }
+
+    public Long getAssigneeId() {
+        return assigneeId;
+    }
+
+    public void assignTo(Long userId) {
+        this.assigneeId = userId;
     }
 
     public LocalDateTime getCreatedAt() {

@@ -8,6 +8,8 @@ export type Route =
   | { page: 'status' }
   | { page: 'documents' }
   | { page: 'claims' }
+  | { page: 'review' }
+  | { page: 'team' }
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/'
@@ -16,6 +18,8 @@ export function parseRoute(hash: string): Route {
   if (path === '/status') return { page: 'status' }
   if (path === '/documents') return { page: 'documents' }
   if (path === '/claims') return { page: 'claims' }
+  if (path === '/review') return { page: 'review' }
+  if (path === '/team') return { page: 'team' }
   return { page: 'list' }
 }
 
