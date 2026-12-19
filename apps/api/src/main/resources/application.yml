@@ -12,6 +12,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 10MB      # bảng hỏi Excel thường dưới 1 MB
+      max-request-size: 11MB
 
 server:
   port: 8080
@@ -26,3 +30,5 @@ trustdesk:
   jwt:
     secret: ${JWT_SECRET}   # bắt buộc, tối thiểu 32 ký tự; thiếu thì app dừng ngay lúc khởi động
     ttl: PT1H               # token hết hạn sau 1 giờ
+  storage:
+    dir: ${STORAGE_DIR:./data/uploads}   # nơi lưu file Excel gốc khách upload

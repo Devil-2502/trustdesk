@@ -90,6 +90,30 @@ Check "Tenant A sees only its 2 questionnaires" ($listA.Count -eq 2)
 Check "Tenant B sees only its 1 questionnaire" ($listB.Count -eq 1 -and $listB[0].name -eq "Only of B")
 Check "Tenant B gets 404 for tenant A's questionnaire" ((Get-Status { Invoke-RestMethod "$base/api/questionnaires/$($qA.id)" -Headers $headersB }) -eq 404)
 
+# --- Excel import (sample file: 42 questions in sheet "Questionnaire", column B, from row 4) ---
+$sample = (Resolve-Path (Join-Path $PSScriptRoot "..\samples\questionnaires\sample-vendor-security-questionnaire.xlsx")).Path
+$xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+$uploaded = $null
+try { $uploaded = (& curl.exe -s -H "Authorization: Bearer $tokenA" -F "file=@$sample;type=$xlsxType" "$base/api/questionnaires/upload") | ConvertFrom-Json } catch {}
+Check "Upload sample Excel questionnaire" ($uploaded -and $uploaded.status -eq "UPLOADED")
+
+$preview = $null
+try { $preview = Invoke-RestMethod "$base/api/questionnaires/$($uploaded.id)/preview?sheet=Questionnaire&rows=5" -Headers $headersA } catch {}
+Check "Preview lists sheets and columns" ($preview -and ($preview.sheets -contains "Questionnaire") -and ($preview.columns -contains "B"))
+
+$mapping = $null
+try {
+    $mapBody = @{ sheetName = "Questionnaire"; questionColumn = "B"; answerColumn = "C"; startRow = 4 } | ConvertTo-Json
+    $mapping = Invoke-RestMethod -Method Put -Uri "$base/api/questionnaires/$($uploaded.id)/mapping" -ContentType "application/json" -Body $mapBody -Headers $headersA
+} catch {}
+Check "Mapping extracts 42 questions" ($mapping -and $mapping.questionCount -eq 42)
+
+$questions = @()
+try { $questions = @((Invoke-RestMethod "$base/api/questionnaires/$($uploaded.id)/questions" -Headers $headersA) | ForEach-Object { $_ }) } catch {}
+Check "Questions keep their Excel position" ($questions.Count -eq 42 -and $questions[0].location -eq "Questionnaire!C5")
+
+Check "Tenant B gets 404 for tenant A's file preview" ((Get-Status { Invoke-RestMethod "$base/api/questionnaires/$($uploaded.id)/preview" -Headers $headersB }) -eq 404)
+
 Write-Host ""
 if ($script:failed) { Write-Host "Some checks FAILED" -ForegroundColor Red; exit 1 }
 Write-Host "All checks passed" -ForegroundColor Green

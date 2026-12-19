@@ -10,6 +10,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import com.trustdesk.api.auth.EmailAlreadyUsedException;
 import com.trustdesk.api.auth.InvalidCredentialsException;
 import com.trustdesk.api.auth.TenantAccessDeniedException;
+import com.trustdesk.api.excel.InvalidSpreadsheetException;
 import com.trustdesk.api.questionnaire.QuestionnaireNotFoundException;
 
 /**
@@ -42,5 +43,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(QuestionnaireNotFoundException.class)
     ProblemDetail handleQuestionnaireNotFound(QuestionnaireNotFoundException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidSpreadsheetException.class)
+    ProblemDetail handleInvalidSpreadsheet(InvalidSpreadsheetException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 }
