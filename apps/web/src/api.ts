@@ -1,0 +1,197 @@
+// Gọi API backend. Mọi request đi qua `request` để gắn token và đọc lỗi RFC 9457 thống nhất.
+
+export type QuestionnaireStatus = 'NEW' | 'UPLOADED' | 'MAPPED'
+export type QuestionStatus = 'EMPTY' | 'DRAFT' | 'NEEDS_REVIEW' | 'APPROVED'
+
+export type Me = {
+  userId: number
+  email: string
+  tenantId: number
+  tenantName: string
+  role: string
+}
+
+export type Questionnaire = {
+  id: number
+  name: string
+  status: QuestionnaireStatus
+  originalFilename: string | null
+  sheetName: string | null
+  questionColumn: string | null
+  answerColumn: string | null
+  startRow: number | null
+  createdAt: string
+}
+
+export type SheetPreview = {
+  sheets: string[]
+  sheet: string
+  columns: string[]
+  rows: { rowNumber: number; cells: string[] }[]
+}
+
+export type Mapping = {
+  sheetName: string
+  questionColumn: string
+  answerColumn: string
+  startRow: number
+}
+
+export type Question = {
+  id: number
+  rowNumber: number
+  location: string
+  text: string
+  answer: string | null
+  status: QuestionStatus
+}
+
+const TOKEN_KEY = 'trustdesk.token'
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Trình duyệt chặn localStorage: vẫn dùng được trong phiên hiện tại
+  }
+}
+
+/** Lỗi từ API, đã đọc sẵn thông điệp dễ hiểu. */
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+/** Gọi khi token hết hạn hoặc không hợp lệ (401), để App đưa người dùng về trang đăng nhập. */
+let onUnauthorized: () => void = () => {}
+
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler
+}
+
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  const token = getToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
+
+  let res: Response
+  try {
+    res = await fetch(path, { ...init, headers })
+  } catch {
+    throw new ApiError(0, 'Không kết nối được tới máy chủ.')
+  }
+  if (res.ok) return res
+
+  if (res.status === 401 && token) onUnauthorized()
+  throw new ApiError(res.status, await errorMessage(res))
+}
+
+async function errorMessage(res: Response): Promise<string> {
+  try {
+    const problem = await res.json()
+    if (problem?.detail) return String(problem.detail)
+    if (problem?.title) return String(problem.title)
+  } catch {
+    // Body không phải JSON
+  }
+  if (res.status === 413) return 'File quá lớn (tối đa 10 MB).'
+  return `Lỗi ${res.status}`
+}
+
+async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, init)
+  return (await res.json()) as T
+}
+
+export const api = {
+  async login(email: string, password: string) {
+    const res = await json<{ accessToken: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    return res.accessToken
+  },
+
+  async register(email: string, password: string, tenantName: string) {
+    const res = await json<{ accessToken: string }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, tenantName }),
+    })
+    return res.accessToken
+  },
+
+  me: () => json<Me>('/api/me'),
+
+  list: () => json<Questionnaire[]>('/api/questionnaires'),
+
+  get: (id: number) => json<Questionnaire>(`/api/questionnaires/${id}`),
+
+  upload(file: File) {
+    const form = new FormData()
+    form.append('file', file)
+    return json<Questionnaire>('/api/questionnaires/upload', { method: 'POST', body: form })
+  },
+
+  preview(id: number, sheet?: string) {
+    const params = new URLSearchParams({ rows: '30' })
+    if (sheet) params.set('sheet', sheet)
+    return json<SheetPreview>(`/api/questionnaires/${id}/preview?${params}`)
+  },
+
+  map: (id: number, mapping: Mapping) =>
+    json<{ questionCount: number }>(`/api/questionnaires/${id}/mapping`, {
+      method: 'PUT',
+      body: JSON.stringify(mapping),
+    }),
+
+  questions: (id: number) => json<Question[]>(`/api/questionnaires/${id}/questions`),
+
+  answer: (id: number, questionId: number, answer: string) =>
+    json<Question>(`/api/questionnaires/${id}/questions/${questionId}/answer`, {
+      method: 'PUT',
+      body: JSON.stringify({ answer }),
+    }),
+
+  /** Tải file đã điền. Dùng fetch thay vì thẻ <a href> vì cần gửi kèm header Authorization. */
+  async download(id: number, fallbackName: string) {
+    const res = await send(`/api/questionnaires/${id}/export`)
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filenameFrom(res.headers.get('Content-Disposition')) ?? fallbackName
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  },
+}
+
+/** Ưu tiên filename* (UTF-8, giữ được tên tiếng Việt), không có thì dùng filename. */
+function filenameFrom(header: string | null): string | null {
+  if (!header) return null
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1])
+    } catch {
+      // Bỏ qua, thử filename thường
+    }
+  }
+  const plain = /filename="([^"]+)"/i.exec(header)
+  return plain && !plain[1].startsWith('=?') ? plain[1] : null
+}
