@@ -4,10 +4,14 @@ Service này không giữ trạng thái và không ghi database.
 Spring Boot (apps/api) gọi sang đây, nhận kết quả rồi tự lưu.
 """
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel
+from functools import lru_cache
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field, model_validator
 
 from app.chunking import DEFAULT_MAX_TOKENS, chunk_blocks
+from app.embeddings import EmbeddingNotConfiguredError, EmbeddingProviderError, GeminiEmbedder, Task
 from app.parsers import DocumentParseError, UnsupportedFormatError, parse
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -65,3 +69,41 @@ async def parse_document(
         chunk_count=len(chunks),
         chunks=[ChunkOut(**vars(c)) for c in chunks],
     )
+
+
+class EmbedRequest(BaseModel):
+    texts: list[Annotated[str, Field(min_length=1, max_length=20_000)]] = Field(min_length=1, max_length=500)
+    task: Task = "document"
+    # Tiêu đề tài liệu cho từng text (không bắt buộc), giúp embedding của tài liệu tốt hơn
+    titles: list[str] | None = None
+
+    @model_validator(mode="after")
+    def titles_match_texts(self) -> "EmbedRequest":
+        if self.titles is not None and len(self.titles) != len(self.texts):
+            raise ValueError("titles must have the same length as texts")
+        return self
+
+
+class EmbedResponse(BaseModel):
+    model: str
+    dimensions: int
+    vectors: list[list[float]]
+
+
+@lru_cache
+def get_embedder() -> GeminiEmbedder:
+    return GeminiEmbedder.from_env()
+
+
+@app.post("/embed", response_model=EmbedResponse)
+def embed(request: EmbedRequest, embedder: GeminiEmbedder = Depends(get_embedder)) -> EmbedResponse:
+    """Tạo embedding: task "document" khi lưu chunk, "query" khi embed câu hỏi lúc tìm kiếm."""
+    try:
+        vectors = embedder.embed(request.texts, request.task, request.titles)
+    except EmbeddingNotConfiguredError as e:
+        raise HTTPException(status_code=503, detail="Embeddings are not configured: set GEMINI_API_KEY") from e
+    except EmbeddingProviderError as e:
+        # 429 từ Gemini nghĩa là hết quota: trả lại 429 để bên gọi biết mà thử lại sau
+        status = 429 if e.status_code == 429 else 502
+        raise HTTPException(status_code=status, detail=str(e)) from e
+    return EmbedResponse(model=embedder.model, dimensions=embedder.dimensions, vectors=vectors)

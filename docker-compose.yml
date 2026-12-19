@@ -34,6 +34,9 @@ services:
 
   doc-service:
     build: ./apps/doc-service
+    environment:
+      # Không bắt buộc: thiếu key thì /parse vẫn chạy, chỉ /embed trả 503
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "8000:8000"
 
