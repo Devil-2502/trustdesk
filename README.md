@@ -73,6 +73,10 @@ More detail in [`docs/`](docs/).
 | `GET` | `/api/questionnaires/{id}/questions` | Bearer | Questions with their cell location (e.g. `Questionnaire!C12`) |
 | `PUT` | `/api/questionnaires/{id}/questions/{qid}/answer` | Bearer | Edit an answer (blank clears it) |
 | `GET` | `/api/questionnaires/{id}/export` | Bearer | Download the **original** file with answers filled in, formatting kept |
+| `POST` | `/api/documents` | Bearer | Add a policy (`.pdf`, `.docx`, `.md`, `.txt`) to the knowledge base: chunked and embedded |
+| `GET` | `/api/documents` | Bearer | List the tenant's documents |
+| `GET` | `/api/documents/{id}/chunks` | Bearer | See how a document was chunked |
+| `DELETE` | `/api/documents/{id}` | Bearer | Remove a document and its chunks |
 
 ## Run locally
 

@@ -32,3 +32,5 @@ trustdesk:
     ttl: PT1H               # token hết hạn sau 1 giờ
   storage:
     dir: ${STORAGE_DIR:./data/uploads}   # nơi lưu file Excel gốc khách upload
+  doc-service:
+    url: ${DOC_SERVICE_URL:http://localhost:8000}   # FastAPI: cắt chunk và tạo embedding

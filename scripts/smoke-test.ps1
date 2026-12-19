@@ -134,6 +134,19 @@ Check "Export returns the filled .xlsx (saved to data\smoke-export.xlsx)" $expor
 
 Check "Tenant B gets 404 when exporting tenant A's file" ((Get-Status { Invoke-RestMethod "$base/api/questionnaires/$($uploaded.id)/export" -Headers $headersB }) -eq 404)
 
+# --- Knowledge base (needs doc-service; embeddings need GEMINI_API_KEY but are optional) ---
+$policy = (Resolve-Path (Join-Path $PSScriptRoot "..\samples\policies\02-access-control-policy.md")).Path
+$doc = $null
+try { $doc = (& curl.exe -s -H "Authorization: Bearer $tokenA" -F "file=@$policy;type=text/markdown" "$base/api/documents") | ConvertFrom-Json } catch {}
+Check "Upload a policy: split into 8 chunks" ($doc -and $doc.chunkCount -eq 8 -and $doc.title -eq "Access Control Policy")
+if ($doc -and -not $doc.embedded) { Write-Host "       (no embeddings: $($doc.embeddingError))" -ForegroundColor Yellow }
+
+$chunks = @()
+try { $chunks = @((Invoke-RestMethod "$base/api/documents/$($doc.id)/chunks" -Headers $headersA) | ForEach-Object { $_ }) } catch {}
+Check "Chunks keep their headings" ($chunks.Count -eq 8 -and $chunks[3].heading -eq "Access Control Policy > 3. Authentication")
+
+Check "Tenant B gets 404 for tenant A's document" ((Get-Status { Invoke-RestMethod "$base/api/documents/$($doc.id)/chunks" -Headers $headersB }) -eq 404)
+
 Write-Host ""
 if ($script:failed) { Write-Host "Some checks FAILED" -ForegroundColor Red; exit 1 }
 Write-Host "All checks passed" -ForegroundColor Green
