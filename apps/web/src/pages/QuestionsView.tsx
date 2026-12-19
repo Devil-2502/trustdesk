@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, api, type Citation, type Question, type Questionnaire, type QuestionStatus } from '../api'
+import { ApiError, api, type Citation, type Question, type Questionnaire, type QuestionStatus, type Usage } from '../api'
 import { AnswerTypeBadge, ConfidenceBadge } from '../components/AnswerBadges'
 import { SourcePanel } from '../components/SourcePanel'
 import { StatusBadge } from '../components/StatusBadge'
@@ -25,10 +25,12 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
   const [downloading, setDownloading] = useState(false)
   const [source, setSource] = useState<Citation | null>(null)
   const [batch, setBatch] = useState<{ done: number; total: number } | null>(null)
+  const [usage, setUsage] = useState<Usage | null>(null)
   const stopBatch = useRef(false)
 
   useEffect(() => {
     api.questions(questionnaire.id).then(setQuestions).catch((e: Error) => setError(e.message))
+    api.usage(questionnaire.id).then(setUsage).catch(() => {})
   }, [questionnaire.id])
 
   const total = questions?.length ?? 0
@@ -46,6 +48,7 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
   /** Bản nháp trả về chưa có đủ thông tin hiển thị (vị trí ô...): đọc lại danh sách. */
   async function refresh() {
     setQuestions(await api.questions(questionnaire.id))
+    api.usage(questionnaire.id).then(setUsage).catch(() => {})
   }
 
   async function draftAll() {
@@ -106,6 +109,13 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
             <div className="approved" style={{ width: total ? `${(approved / total) * 100}%` : 0 }} />
             <div style={{ width: total ? `${((answered - approved) / total) * 100}%` : 0 }} />
           </div>
+          {usage && usage.llmCalls + usage.libraryHits > 0 && (
+            <p className="muted small usage">
+              AI đã soạn {usage.llmCalls} câu ({(usage.promptTokens + usage.outputTokens).toLocaleString('vi-VN')}{' '}
+              token) · {usage.libraryHits} câu lấy từ kho đã duyệt
+              {usage.libraryHits > 0 && <strong> · tiết kiệm {Math.round(usage.librarySavings * 100)}% lượt gọi AI</strong>}
+            </p>
+          )}
           <p className="muted small">
             Sheet <strong>{questionnaire.sheetName}</strong> · câu hỏi ở cột {questionnaire.questionColumn} · trả lời
             ghi vào cột {questionnaire.answerColumn}
@@ -160,6 +170,7 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
               question={q}
               busy={!!batch}
               onSaved={replace}
+              onConflict={refresh}
               onDrafted={refresh}
               onOpenSource={setSource}
             />
@@ -177,11 +188,12 @@ type RowProps = {
   question: Question
   busy: boolean
   onSaved: (q: Question) => void
+  onConflict: () => Promise<void>
   onDrafted: () => Promise<void>
   onOpenSource: (c: Citation) => void
 }
 
-function QuestionRow({ questionnaireId, question, busy, onSaved, onDrafted, onOpenSource }: RowProps) {
+function QuestionRow({ questionnaireId, question, busy, onSaved, onConflict, onDrafted, onOpenSource }: RowProps) {
   const [value, setValue] = useState(question.answer ?? '')
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'drafting' | 'error'>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -195,13 +207,18 @@ function QuestionRow({ questionnaireId, question, busy, onSaved, onDrafted, onOp
       setState('saved')
     } catch (e) {
       setState('error')
+      if (e instanceof ApiError && e.status === 409 && e.message.includes('someone else')) {
+        setError('Người khác vừa sửa câu này. Đã tải lại bản mới nhất.')
+        await onConflict()
+        return
+      }
       setError(e instanceof Error ? e.message : 'Có lỗi xảy ra.')
     }
   }
 
   function save() {
     if (value.trim() === (question.answer ?? '')) return
-    run(async () => onSaved(await api.answer(questionnaireId, question.id, value)), 'saving')
+    run(async () => onSaved(await api.answer(questionnaireId, question.id, value, question.version)), 'saving')
   }
 
   function draft() {
@@ -213,7 +230,7 @@ function QuestionRow({ questionnaireId, question, busy, onSaved, onDrafted, onOp
   }
 
   function setStatus(status: QuestionStatus) {
-    run(async () => onSaved(await api.setStatus(questionnaireId, question.id, status)), 'saving')
+    run(async () => onSaved(await api.setStatus(questionnaireId, question.id, status, question.version)), 'saving')
   }
 
   return (
@@ -226,6 +243,11 @@ function QuestionRow({ questionnaireId, question, busy, onSaved, onDrafted, onOp
         <AnswerTypeBadge type={question.answerType} />
         <ConfidenceBadge confidence={question.confidence} />
         {question.answeredBy === 'HUMAN' && <span className="badge outline grey">Sửa tay</span>}
+        {question.answeredBy === 'LIBRARY' && (
+          <span className="badge outline blue" title="Lấy từ câu trả lời đã duyệt trước đây, không gọi AI">
+            Từ kho đã duyệt
+          </span>
+        )}
         <span className={`save-state ${state}`}>
           {state === 'saving' && 'Đang lưu…'}
           {state === 'drafting' && 'AI đang soạn…'}

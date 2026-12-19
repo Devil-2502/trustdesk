@@ -2,6 +2,7 @@ package com.trustdesk.api.common;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -15,6 +16,7 @@ import com.trustdesk.api.docservice.DocumentParseException;
 import com.trustdesk.api.docservice.DraftUnavailableException;
 import com.trustdesk.api.excel.InvalidSpreadsheetException;
 import com.trustdesk.api.knowledge.UnsupportedDocumentException;
+import com.trustdesk.api.questionnaire.AnswerConflictException;
 import com.trustdesk.api.questionnaire.InvalidAnswerStateException;
 
 /**
@@ -64,6 +66,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DraftUnavailableException.class)
     ProblemDetail handleDraftUnavailable(DraftUnavailableException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
+    /** Hai người sửa cùng một câu: người lưu sau nhận 409 thay vì âm thầm ghi đè người trước. */
+    @ExceptionHandler({AnswerConflictException.class, ObjectOptimisticLockingFailureException.class})
+    ProblemDetail handleConflict(RuntimeException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+            "This answer was changed by someone else. Reload to see the latest version.");
     }
 
     @ExceptionHandler(InvalidAnswerStateException.class)
