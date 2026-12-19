@@ -71,7 +71,7 @@ class AnswerLibraryTest extends AbstractIntegrationTest {
         long first = questionnaire(token);
         JsonNode q1 = questions(token, first).get(0);
         draft(token, first, q1.get("id").asLong()).andExpect(jsonPath("$.model").value("fake-llm"));
-        status(token, first, q1.get("id").asLong(), "APPROVED", null).andExpect(status().isOk());
+        setStatus(token, first, q1.get("id").asLong(), "APPROVED", null).andExpect(status().isOk());
 
         mvc.perform(get("/api/library").header(HttpHeaders.AUTHORIZATION, bearer(token)))
             .andExpect(jsonPath("$.length()").value(1))
@@ -114,7 +114,7 @@ class AnswerLibraryTest extends AbstractIntegrationTest {
         long first = questionnaire(token);
         long q1 = questions(token, first).get(0).get("id").asLong();
         draft(token, first, q1);
-        status(token, first, q1, "APPROVED", null);
+        setStatus(token, first, q1, "APPROVED", null);
         String library = mvc.perform(get("/api/library").header(HttpHeaders.AUTHORIZATION, bearer(token)))
             .andReturn().getResponse().getContentAsString();
         long entry = json.readTree(library).get(0).get("id").asLong();
@@ -137,7 +137,7 @@ class AnswerLibraryTest extends AbstractIntegrationTest {
         long first = questionnaire(owner);
         long q1 = questions(owner, first).get(0).get("id").asLong();
         draft(owner, first, q1);
-        status(owner, first, q1, "APPROVED", null);
+        setStatus(owner, first, q1, "APPROVED", null);
 
         mvc.perform(get("/api/library").header(HttpHeaders.AUTHORIZATION, bearer(other)))
             .andExpect(jsonPath("$.length()").value(0));
@@ -160,10 +160,10 @@ class AnswerLibraryTest extends AbstractIntegrationTest {
         answer(token, id, questionId, "No.", opened)
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("changed by someone else")));
-        status(token, id, questionId, "APPROVED", opened).andExpect(status().isConflict());
+        setStatus(token, id, questionId, "APPROVED", opened).andExpect(status().isConflict());
 
         long latest = questions(token, id).get(0).get("version").asLong();
-        status(token, id, questionId, "APPROVED", latest).andExpect(status().isOk());
+        setStatus(token, id, questionId, "APPROVED", latest).andExpect(status().isOk());
         mvc.perform(get("/api/questionnaires/{id}/questions", id).header(HttpHeaders.AUTHORIZATION, bearer(token)))
             .andExpect(jsonPath("$[0].answer").value("Yes, for all admins."));
     }
@@ -201,7 +201,7 @@ class AnswerLibraryTest extends AbstractIntegrationTest {
             .header(HttpHeaders.AUTHORIZATION, bearer(token)));
     }
 
-    private ResultActions status(String token, long id, long questionId, String status, Long version)
+    private ResultActions setStatus(String token, long id, long questionId, String status, Long version)
         throws Exception {
         var body = version == null ? Map.of("status", status) : Map.of("status", status, "version", version);
         return mvc.perform(put("/api/questionnaires/{id}/questions/{qid}/status", id, questionId)
