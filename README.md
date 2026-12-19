@@ -43,6 +43,7 @@ flowchart LR
 | Tenant filter enabled in a custom `JpaTransactionManager` | Every new transaction (including the ones Spring Data opens for repositories) gets the Hibernate tenant filter. Nobody can forget to filter. |
 | `findVisibleById` (JPQL) instead of `findById` | Hibernate filters do **not** apply to `EntityManager.find()`. A JPQL query does, plus a second tenant check in the service. |
 | 404 (not 403) for another tenant's resource | Does not reveal that the id exists. |
+| Export edits the customer's own workbook | Only answer cells change, so merged cells, dropdowns, styles and other sheets survive. Rebuilding a new file would lose them. |
 | Same error for unknown email and wrong password, plus a dummy BCrypt check | Prevents account enumeration by message or by response time. |
 | Password length capped at 72 | BCrypt silently ignores bytes beyond 72. |
 | `VARCHAR` + `CHECK` for roles, not MySQL `ENUM` | Adding a role does not require a table-locking `ALTER TABLE`. |
@@ -61,6 +62,12 @@ More detail in [`docs/`](docs/).
 | `POST` | `/api/questionnaires` | Bearer | Create a questionnaire in the caller's tenant |
 | `GET` | `/api/questionnaires` | Bearer | List the caller's tenant's questionnaires |
 | `GET` | `/api/questionnaires/{id}` | Bearer | Get one (404 if it belongs to another tenant) |
+| `POST` | `/api/questionnaires/upload` | Bearer | Upload a customer `.xlsx` (multipart, part `file`) |
+| `GET` | `/api/questionnaires/{id}/preview` | Bearer | Sheets and first rows, to pick columns |
+| `PUT` | `/api/questionnaires/{id}/mapping` | Bearer | Choose sheet, question/answer columns and start row; extracts questions |
+| `GET` | `/api/questionnaires/{id}/questions` | Bearer | Questions with their cell location (e.g. `Questionnaire!C12`) |
+| `PUT` | `/api/questionnaires/{id}/questions/{qid}/answer` | Bearer | Edit an answer (blank clears it) |
+| `GET` | `/api/questionnaires/{id}/export` | Bearer | Download the **original** file with answers filled in, formatting kept |
 
 ## Run locally
 

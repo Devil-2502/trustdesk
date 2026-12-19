@@ -114,6 +114,26 @@ Check "Questions keep their Excel position" ($questions.Count -eq 42 -and $quest
 
 Check "Tenant B gets 404 for tenant A's file preview" ((Get-Status { Invoke-RestMethod "$base/api/questionnaires/$($uploaded.id)/preview" -Headers $headersB }) -eq 404)
 
+# --- Answer + export (writes back into the original file) ---
+$answered = $null
+try {
+    $answerBody = @{ answer = "Yes" } | ConvertTo-Json
+    $answered = Invoke-RestMethod -Method Put -Uri "$base/api/questionnaires/$($uploaded.id)/questions/$($questions[0].id)/answer" -ContentType "application/json" -Body $answerBody -Headers $headersA
+} catch {}
+Check "Answer a question manually (status DRAFT)" ($answered -and $answered.answer -eq "Yes" -and $answered.status -eq "DRAFT")
+
+$exportPath = Join-Path $PSScriptRoot "..\data\smoke-export.xlsx"
+New-Item -ItemType Directory -Force -Path (Split-Path $exportPath) | Out-Null
+$exportOk = $false
+try {
+    Invoke-WebRequest "$base/api/questionnaires/$($uploaded.id)/export" -Headers $headersA -OutFile $exportPath -UseBasicParsing
+    $head = [System.IO.File]::ReadAllBytes($exportPath)[0..1]
+    $exportOk = ($head[0] -eq 0x50 -and $head[1] -eq 0x4B)   # "PK" = a real .xlsx (zip) file
+} catch {}
+Check "Export returns the filled .xlsx (saved to data\smoke-export.xlsx)" $exportOk
+
+Check "Tenant B gets 404 when exporting tenant A's file" ((Get-Status { Invoke-RestMethod "$base/api/questionnaires/$($uploaded.id)/export" -Headers $headersB }) -eq 404)
+
 Write-Host ""
 if ($script:failed) { Write-Host "Some checks FAILED" -ForegroundColor Red; exit 1 }
 Write-Host "All checks passed" -ForegroundColor Green

@@ -68,6 +68,13 @@ public class Question extends TenantScopedEntity {
         this.text = text;
     }
 
+    /** Câu trả lời rỗng nghĩa là xóa câu trả lời. Sửa tay thì về DRAFT, chờ người duyệt. */
+    public void updateAnswer(String newAnswer) {
+        String trimmed = newAnswer == null ? null : newAnswer.trim();
+        this.answer = trimmed == null || trimmed.isEmpty() ? null : trimmed;
+        this.status = this.answer == null ? QuestionStatus.EMPTY : QuestionStatus.DRAFT;
+    }
+
     public Long getId() {
         return id;
     }
