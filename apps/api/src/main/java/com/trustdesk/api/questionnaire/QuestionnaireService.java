@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,15 +31,18 @@ public class QuestionnaireService {
 
     private final QuestionnaireRepository questionnaires;
     private final QuestionRepository questions;
+    private final AnswerCitationRepository citations;
     private final ExcelQuestionnaireReader reader;
     private final ExcelQuestionnaireWriter writer;
     private final FileStorage storage;
 
     public QuestionnaireService(QuestionnaireRepository questionnaires, QuestionRepository questions,
+                                AnswerCitationRepository citations,
                                 ExcelQuestionnaireReader reader, ExcelQuestionnaireWriter writer,
                                 FileStorage storage) {
         this.questionnaires = questionnaires;
         this.questions = questions;
+        this.citations = citations;
         this.reader = reader;
         this.writer = writer;
         this.storage = storage;
@@ -121,8 +126,12 @@ public class QuestionnaireService {
     @Transactional(readOnly = true)
     public List<QuestionResponse> questions(Long id) {
         Questionnaire questionnaire = requireVisible(id);
+        Map<Long, List<AnswerCitation>> byQuestion = citations.findAllForQuestionnaire(questionnaire.getId())
+            .stream()
+            .collect(Collectors.groupingBy(AnswerCitation::getQuestionId));
         return questions.findAllByQuestionnaireIdOrderByRowIndex(questionnaire.getId()).stream()
-            .map(q -> QuestionResponse.from(q, questionnaire.getAnswerColumn()))
+            .map(q -> QuestionResponse.from(q, questionnaire.getAnswerColumn(),
+                byQuestion.getOrDefault(q.getId(), List.of())))
             .toList();
     }
 
@@ -133,7 +142,23 @@ public class QuestionnaireService {
             .filter(q -> q.getTenantId().equals(TenantContext.requireTenantId()))
             .orElseThrow(() -> new QuestionNotFoundException(questionId));
         question.updateAnswer(request.answer());
-        return QuestionResponse.from(question, questionnaire.getAnswerColumn());
+        if (question.getAnswer() == null) {
+            citations.deleteAllByQuestionId(question.getId()); // xoá câu trả lời thì bỏ luôn trích dẫn
+        }
+        return QuestionResponse.from(question, questionnaire.getAnswerColumn(),
+            citations.findAllByQuestionIdOrderByPosition(question.getId()));
+    }
+
+    /** Duyệt, mở lại hoặc đánh dấu cần xem lại một câu trả lời. */
+    @Transactional
+    public QuestionResponse changeStatus(Long questionnaireId, Long questionId, StatusRequest request) {
+        Questionnaire questionnaire = requireVisible(questionnaireId);
+        Question question = questions.findVisible(questionId, questionnaire.getId())
+            .filter(q -> q.getTenantId().equals(TenantContext.requireTenantId()))
+            .orElseThrow(() -> new QuestionNotFoundException(questionId));
+        question.changeStatus(request.status());
+        return QuestionResponse.from(question, questionnaire.getAnswerColumn(),
+            citations.findAllByQuestionIdOrderByPosition(question.getId()));
     }
 
     /** Trả về file gốc của khách, đã điền câu trả lời vào cột trả lời. */

@@ -16,6 +16,10 @@ $sample = Join-Path $root "samples\questionnaires\sample-vendor-security-questio
 $q = (& curl.exe -s -H "Authorization: Bearer $token" -F "file=@$sample;type=$xlsxType" "$base/api/questionnaires/upload") | ConvertFrom-Json
 $map = @{ sheetName = "Questionnaire"; questionColumn = "B"; answerColumn = "C"; startRow = 4 } | ConvertTo-Json
 Invoke-RestMethod -Method Put "$base/api/questionnaires/$($q.id)/mapping" -ContentType "application/json" -Body $map -Headers $h | Out-Null
+# Claim SOC 2 lấy từ policy mẫu: báo cáo kỳ 1/2025 - 6/2025, coi là còn hiệu lực 12 tháng sau kỳ báo cáo
+$claim = @{ held = $true; validUntil = "2026-06-30"; evidence = "SOC 2 Type II report, period Jan-Jun 2025" } | ConvertTo-Json
+Invoke-RestMethod -Method Put "$base/api/claims/SOC2" -ContentType "application/json" -Body $claim -Headers $h | Out-Null
+
 $questions = @((Invoke-RestMethod "$base/api/questionnaires/$($q.id)/questions" -Headers $h) | ForEach-Object { $_ })
 
 # Câu dễ, câu "gần đúng" (12 vs 14 ký tự), hai câu cố ý không có trong policy, và SOC 2
@@ -28,6 +32,7 @@ foreach ($keyword in $pick) {
         Write-Host "  $($d.answerType) / confidence $($d.confidence) / $($d.status)"
         Write-Host "  $($d.answer)"
         $d.citations | ForEach-Object { Write-Host "    + [$($_.heading)] `"$($_.quote)`"" -ForegroundColor Green }
+        $d.warnings | ForEach-Object { Write-Host "    ! $_" -ForegroundColor Yellow }
         $d.rejectedCitations | ForEach-Object { Write-Host "    - REJECTED: $($_.reason): `"$($_.quote)`"" -ForegroundColor Red }
     } catch {
         $code = "no response"; $detail = $_.ErrorDetails.Message
