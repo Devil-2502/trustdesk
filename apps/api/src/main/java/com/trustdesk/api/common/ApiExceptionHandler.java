@@ -1,0 +1,40 @@
+package com.trustdesk.api.common;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import com.trustdesk.api.auth.EmailAlreadyUsedException;
+import com.trustdesk.api.auth.InvalidCredentialsException;
+import com.trustdesk.api.auth.TenantAccessDeniedException;
+
+/**
+ * Trả lỗi theo chuẩn RFC 9457 (Problem Details). Lớp cha đã xử lý sẵn lỗi validation (400).
+ */
+@RestControllerAdvice
+public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    @ExceptionHandler(EmailAlreadyUsedException.class)
+    ProblemDetail handleEmailAlreadyUsed(EmailAlreadyUsedException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    /** Hai request đăng ký cùng email chạy song song: UNIQUE trong DB chặn request thứ hai. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ProblemDetail handleDataIntegrity(DataIntegrityViolationException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Request conflicts with existing data");
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    ProblemDetail handleInvalidCredentials(InvalidCredentialsException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+    }
+
+    @ExceptionHandler(TenantAccessDeniedException.class)
+    ProblemDetail handleTenantAccessDenied(TenantAccessDeniedException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+}
