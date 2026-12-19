@@ -83,6 +83,7 @@ More detail in [`docs/`](docs/).
 | `GET` | `/api/documents` | Bearer | List the tenant's documents |
 | `GET` | `/api/documents/{id}/chunks` | Bearer | See how a document was chunked |
 | `DELETE` | `/api/documents/{id}` | Bearer | Remove a document and its chunks |
+| `POST` | `/api/questionnaires/{id}/questions/{qid}/draft` | Bearer | AI-drafted answer with **verified** citations, confidence and review status (not saved yet) |
 | `GET` | `/api/search?q=...&k=6&mode=hybrid` | Bearer | Debug retrieval: the chunks the AI would get, with full-text and vector ranks (`mode`: `hybrid`, `fulltext`, `vector`) |
 
 ## Run locally
