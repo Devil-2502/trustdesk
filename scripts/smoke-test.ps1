@@ -66,6 +66,30 @@ Check "Registering the same email again returns 409" ((Get-Status { Post-Json "/
 # 9. Invalid input is 400
 Check "Register with short password returns 400" ((Get-Status { Post-Json "/api/auth/register" @{ email = "x-$(Get-Random)@example.com"; password = "123"; tenantName = "X" } }) -eq 400)
 
+# --- Tenant isolation ---
+$tokenA = $registered.accessToken
+$otherEmail = "smoke-b-$(Get-Random)@example.com"
+$tokenB = $null
+try { $tokenB = (Post-Json "/api/auth/register" @{ email = $otherEmail; password = $password; tenantName = "Other Corp" }).accessToken } catch {}
+$headersA = @{ Authorization = "Bearer $tokenA" }
+$headersB = @{ Authorization = "Bearer $tokenB" }
+
+$qA = $null
+try {
+    $qA = Post-Json "/api/questionnaires" @{ name = "Secret of A" } $headersA
+    Post-Json "/api/questionnaires" @{ name = "Second of A" } $headersA | Out-Null
+    Post-Json "/api/questionnaires" @{ name = "Only of B" } $headersB | Out-Null
+} catch {}
+Check "Create questionnaires in two tenants" ($qA -and $qA.id)
+
+$listA = @(); $listB = @()
+# Windows PowerShell 5.1 returns a JSON array as one object; piping unrolls it.
+try { $listA = @((Invoke-RestMethod "$base/api/questionnaires" -Headers $headersA) | ForEach-Object { $_ }) } catch {}
+try { $listB = @((Invoke-RestMethod "$base/api/questionnaires" -Headers $headersB) | ForEach-Object { $_ }) } catch {}
+Check "Tenant A sees only its 2 questionnaires" ($listA.Count -eq 2)
+Check "Tenant B sees only its 1 questionnaire" ($listB.Count -eq 1 -and $listB[0].name -eq "Only of B")
+Check "Tenant B gets 404 for tenant A's questionnaire" ((Get-Status { Invoke-RestMethod "$base/api/questionnaires/$($qA.id)" -Headers $headersB }) -eq 404)
+
 Write-Host ""
 if ($script:failed) { Write-Host "Some checks FAILED" -ForegroundColor Red; exit 1 }
 Write-Host "All checks passed" -ForegroundColor Green
