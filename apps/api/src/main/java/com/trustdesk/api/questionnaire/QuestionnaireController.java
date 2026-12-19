@@ -85,6 +85,13 @@ public class QuestionnaireController {
         return service.answer(id, questionId, request);
     }
 
+    /** Duyệt (APPROVED), mở lại (DRAFT) hoặc đánh dấu cần xem lại (NEEDS_REVIEW). */
+    @PutMapping("/{id}/questions/{questionId}/status")
+    public QuestionResponse changeStatus(@PathVariable Long id, @PathVariable Long questionId,
+                                         @Valid @RequestBody StatusRequest request) {
+        return service.changeStatus(id, questionId, request);
+    }
+
     /** Tải về file Excel gốc đã điền câu trả lời, giữ nguyên định dạng. */
     @GetMapping("/{id}/export")
     public ResponseEntity<byte[]> export(@PathVariable Long id) {

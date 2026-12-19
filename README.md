@@ -53,6 +53,7 @@ flowchart LR
 | `findVisibleById` (JPQL) instead of `findById` | Hibernate filters do **not** apply to `EntityManager.find()`. A JPQL query does, plus a second tenant check in the service. |
 | 404 (not 403) for another tenant's resource | Does not reveal that the id exists. |
 | Hybrid retrieval fused with Reciprocal Rank Fusion | Full-text catches exact terms (`SOC 2`, `TLS 1.2`), vectors catch paraphrases (`2FA` vs `multi-factor`). RRF merges the two rankings without tuning score scales. |
+| Certification answers are gated by a claims table | Policies go stale. A "Yes" to "Do you have a SOC 2 report?" stays high-confidence only if a non-expired claim is on file; otherwise it is flagged for review. |
 | Native SQL always filters `tenant_id` explicitly | Hibernate filters do not apply to native queries, so the retrieval SQL carries the tenant condition itself, and a test proves another tenant gets nothing. |
 | Export edits the customer's own workbook | Only answer cells change, so merged cells, dropdowns, styles and other sheets survive. Rebuilding a new file would lose them. |
 | Same error for unknown email and wrong password, plus a dummy BCrypt check | Prevents account enumeration by message or by response time. |
@@ -83,7 +84,10 @@ More detail in [`docs/`](docs/).
 | `GET` | `/api/documents` | Bearer | List the tenant's documents |
 | `GET` | `/api/documents/{id}/chunks` | Bearer | See how a document was chunked |
 | `DELETE` | `/api/documents/{id}` | Bearer | Remove a document and its chunks |
-| `POST` | `/api/questionnaires/{id}/questions/{qid}/draft` | Bearer | AI-drafted answer with **verified** citations, confidence and review status (not saved yet) |
+| `POST` | `/api/questionnaires/{id}/questions/{qid}/draft` | Bearer | AI-drafted answer with **verified** citations, confidence and review status; saved on the question (409 if already approved) |
+| `PUT` | `/api/questionnaires/{id}/questions/{qid}/status` | Bearer | Approve (`APPROVED`), reopen (`DRAFT`) or flag (`NEEDS_REVIEW`) an answer |
+| `GET` | `/api/claims` | Bearer | Certification claims (SOC 2, ISO 27001, PCI DSS) with expiry dates |
+| `PUT` | `/api/claims/{SOC2\|ISO27001\|PCI_DSS}` | Bearer | Record a claim: `held`, `validUntil`, `evidence` |
 | `GET` | `/api/search?q=...&k=6&mode=hybrid` | Bearer | Debug retrieval: the chunks the AI would get, with full-text and vector ranks (`mode`: `hybrid`, `fulltext`, `vector`) |
 
 ## Run locally

@@ -15,6 +15,7 @@ import com.trustdesk.api.docservice.DocumentParseException;
 import com.trustdesk.api.docservice.DraftUnavailableException;
 import com.trustdesk.api.excel.InvalidSpreadsheetException;
 import com.trustdesk.api.knowledge.UnsupportedDocumentException;
+import com.trustdesk.api.questionnaire.InvalidAnswerStateException;
 
 /**
  * Trả lỗi theo chuẩn RFC 9457 (Problem Details). Lớp cha đã xử lý sẵn lỗi validation (400).
@@ -63,6 +64,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DraftUnavailableException.class)
     ProblemDetail handleDraftUnavailable(DraftUnavailableException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidAnswerStateException.class)
+    ProblemDetail handleInvalidAnswerState(InvalidAnswerStateException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler(InvalidSpreadsheetException.class)

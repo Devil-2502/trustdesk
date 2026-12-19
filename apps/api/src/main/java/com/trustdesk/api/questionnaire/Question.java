@@ -1,6 +1,7 @@
 package com.trustdesk.api.questionnaire;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Filter;
@@ -49,6 +50,24 @@ public class Question extends TenantScopedEntity {
     @Column(columnDefinition = "TEXT")
     private String answer;
 
+    /** YES, NO, PARTIAL, NOT_ENOUGH_INFORMATION: phân loại của AI, null nếu chưa có. */
+    @Column(name = "answer_type", length = 30)
+    private String answerType;
+
+    /** HIGH, MEDIUM, LOW: do hệ thống tính từ kết quả kiểm tra trích dẫn; null khi người sửa tay. */
+    @Column(length = 10)
+    private String confidence;
+
+    @Column(name = "answered_by", length = 10)
+    private String answeredBy;
+
+    @Column(name = "answered_at")
+    private LocalDateTime answeredAt;
+
+    /** Lý do cần người xem lại, mỗi dòng một lý do. */
+    @Column(columnDefinition = "TEXT")
+    private String warnings;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
@@ -73,6 +92,41 @@ public class Question extends TenantScopedEntity {
         String trimmed = newAnswer == null ? null : newAnswer.trim();
         this.answer = trimmed == null || trimmed.isEmpty() ? null : trimmed;
         this.status = this.answer == null ? QuestionStatus.EMPTY : QuestionStatus.DRAFT;
+        // Người sửa tay: độ tin cậy và cảnh báo của AI không còn đúng với nội dung mới
+        this.confidence = null;
+        this.warnings = null;
+        this.answeredBy = this.answer == null ? null : "HUMAN";
+        this.answeredAt = this.answer == null ? null : LocalDateTime.now();
+        if (this.answer == null) {
+            this.answerType = null;
+        }
+    }
+
+    /** Ghi câu trả lời do AI soạn (đã qua kiểm tra). Không ghi đè câu đã được duyệt. */
+    public void applyAiDraft(String newAnswer, String answerType, String confidence, QuestionStatus status,
+                             List<String> warnings) {
+        if (this.status == QuestionStatus.APPROVED) {
+            throw new InvalidAnswerStateException("This answer is approved; reopen it before drafting again");
+        }
+        String trimmed = newAnswer == null ? "" : newAnswer.trim();
+        this.answer = trimmed.isEmpty() ? null : trimmed;
+        this.answerType = answerType;
+        this.confidence = confidence;
+        this.status = this.answer == null ? QuestionStatus.NEEDS_REVIEW : status;
+        this.warnings = warnings == null || warnings.isEmpty() ? null : String.join("\n", warnings);
+        this.answeredBy = "AI";
+        this.answeredAt = LocalDateTime.now();
+    }
+
+    /** Duyệt (APPROVED), mở lại (DRAFT) hoặc đánh dấu cần xem lại (NEEDS_REVIEW). */
+    public void changeStatus(QuestionStatus newStatus) {
+        if (newStatus == QuestionStatus.EMPTY) {
+            throw new InvalidAnswerStateException("Clear the answer instead of setting the status to EMPTY");
+        }
+        if (this.answer == null) {
+            throw new InvalidAnswerStateException("This question has no answer yet");
+        }
+        this.status = newStatus;
     }
 
     public Long getId() {
@@ -101,6 +155,26 @@ public class Question extends TenantScopedEntity {
 
     public QuestionStatus getStatus() {
         return status;
+    }
+
+    public String getAnswerType() {
+        return answerType;
+    }
+
+    public String getConfidence() {
+        return confidence;
+    }
+
+    public String getAnsweredBy() {
+        return answeredBy;
+    }
+
+    public LocalDateTime getAnsweredAt() {
+        return answeredAt;
+    }
+
+    public String getWarnings() {
+        return warnings;
     }
 
     public LocalDateTime getCreatedAt() {
