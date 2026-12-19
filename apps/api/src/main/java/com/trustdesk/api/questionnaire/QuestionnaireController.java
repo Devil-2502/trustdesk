@@ -1,9 +1,13 @@
 package com.trustdesk.api.questionnaire;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +27,9 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/api/questionnaires")
 public class QuestionnaireController {
+
+    private static final MediaType XLSX =
+        MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final QuestionnaireService service;
 
@@ -69,5 +76,26 @@ public class QuestionnaireController {
     @GetMapping("/{id}/questions")
     public List<QuestionResponse> questions(@PathVariable Long id) {
         return service.questions(id);
+    }
+
+    /** Sửa tay câu trả lời của một câu hỏi. Gửi answer rỗng để xóa. */
+    @PutMapping("/{id}/questions/{questionId}/answer")
+    public QuestionResponse answer(@PathVariable Long id, @PathVariable Long questionId,
+                                   @Valid @RequestBody AnswerRequest request) {
+        return service.answer(id, questionId, request);
+    }
+
+    /** Tải về file Excel gốc đã điền câu trả lời, giữ nguyên định dạng. */
+    @GetMapping("/{id}/export")
+    public ResponseEntity<byte[]> export(@PathVariable Long id) {
+        ExportedFile file = service.export(id);
+        // filename* (RFC 5987) để tên file có dấu tiếng Việt vẫn hiển thị đúng
+        ContentDisposition disposition = ContentDisposition.attachment()
+            .filename(file.filename(), StandardCharsets.UTF_8)
+            .build();
+        return ResponseEntity.ok()
+            .contentType(XLSX)
+            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+            .body(file.content());
     }
 }

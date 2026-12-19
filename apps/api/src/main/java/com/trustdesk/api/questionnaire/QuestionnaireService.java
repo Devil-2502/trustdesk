@@ -11,8 +11,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.trustdesk.api.excel.AnswerCell;
 import com.trustdesk.api.excel.ColumnMapping;
 import com.trustdesk.api.excel.ExcelQuestionnaireReader;
+import com.trustdesk.api.excel.ExcelQuestionnaireWriter;
 import com.trustdesk.api.excel.InvalidSpreadsheetException;
 import com.trustdesk.api.excel.ParsedQuestion;
 import com.trustdesk.api.excel.SheetPreview;
@@ -28,13 +30,16 @@ public class QuestionnaireService {
     private final QuestionnaireRepository questionnaires;
     private final QuestionRepository questions;
     private final ExcelQuestionnaireReader reader;
+    private final ExcelQuestionnaireWriter writer;
     private final FileStorage storage;
 
     public QuestionnaireService(QuestionnaireRepository questionnaires, QuestionRepository questions,
-                                ExcelQuestionnaireReader reader, FileStorage storage) {
+                                ExcelQuestionnaireReader reader, ExcelQuestionnaireWriter writer,
+                                FileStorage storage) {
         this.questionnaires = questionnaires;
         this.questions = questions;
         this.reader = reader;
+        this.writer = writer;
         this.storage = storage;
     }
 
@@ -119,6 +124,38 @@ public class QuestionnaireService {
         return questions.findAllByQuestionnaireIdOrderByRowIndex(questionnaire.getId()).stream()
             .map(q -> QuestionResponse.from(q, questionnaire.getAnswerColumn()))
             .toList();
+    }
+
+    @Transactional
+    public QuestionResponse answer(Long questionnaireId, Long questionId, AnswerRequest request) {
+        Questionnaire questionnaire = requireVisible(questionnaireId);
+        Question question = questions.findVisible(questionId, questionnaire.getId())
+            .filter(q -> q.getTenantId().equals(TenantContext.requireTenantId()))
+            .orElseThrow(() -> new QuestionNotFoundException(questionId));
+        question.updateAnswer(request.answer());
+        return QuestionResponse.from(question, questionnaire.getAnswerColumn());
+    }
+
+    /** Trả về file gốc của khách, đã điền câu trả lời vào cột trả lời. */
+    @Transactional(readOnly = true)
+    public ExportedFile export(Long id) {
+        Questionnaire questionnaire = requireFile(requireVisible(id));
+        if (questionnaire.getStatus() != QuestionnaireStatus.MAPPED) {
+            throw new InvalidSpreadsheetException("Choose the question and answer columns before exporting");
+        }
+        List<AnswerCell> answers = questions.findAllByQuestionnaireIdOrderByRowIndex(questionnaire.getId()).stream()
+            .map(q -> new AnswerCell(q.getRowIndex(), q.getAnswer()))
+            .toList();
+
+        byte[] content;
+        try (InputStream in = storage.open(questionnaire.getStorageKey())) {
+            content = writer.writeAnswers(in, questionnaire.getSheetName(), questionnaire.getAnswerColumn(), answers);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String original = questionnaire.getOriginalFilename();
+        String base = original.toLowerCase().endsWith(".xlsx") ? original.substring(0, original.length() - 5) : original;
+        return new ExportedFile(base + "-answered.xlsx", content);
     }
 
     private Questionnaire requireVisible(Long id) {

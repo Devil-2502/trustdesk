@@ -11,7 +11,6 @@ import com.trustdesk.api.auth.EmailAlreadyUsedException;
 import com.trustdesk.api.auth.InvalidCredentialsException;
 import com.trustdesk.api.auth.TenantAccessDeniedException;
 import com.trustdesk.api.excel.InvalidSpreadsheetException;
-import com.trustdesk.api.questionnaire.QuestionnaireNotFoundException;
 
 /**
  * Trả lỗi theo chuẩn RFC 9457 (Problem Details). Lớp cha đã xử lý sẵn lỗi validation (400).
@@ -40,8 +39,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
     }
 
-    @ExceptionHandler(QuestionnaireNotFoundException.class)
-    ProblemDetail handleQuestionnaireNotFound(QuestionnaireNotFoundException e) {
+    @ExceptionHandler(NotFoundException.class)
+    ProblemDetail handleNotFound(NotFoundException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 

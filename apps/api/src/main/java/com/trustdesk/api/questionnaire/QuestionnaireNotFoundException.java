@@ -1,6 +1,8 @@
 package com.trustdesk.api.questionnaire;
 
-public class QuestionnaireNotFoundException extends RuntimeException {
+import com.trustdesk.api.common.NotFoundException;
+
+public class QuestionnaireNotFoundException extends NotFoundException {
 
     public QuestionnaireNotFoundException(Long id) {
         super("Questionnaire " + id + " not found");

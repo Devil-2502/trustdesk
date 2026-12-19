@@ -4,8 +4,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.DataValidation;
 import org.apache.poi.ss.usermodel.DataValidationHelper;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.CellRangeAddress;
@@ -25,7 +28,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  *   dòng 7  tiêu đề nhóm "2. Encryption" nằm ngay ở cột câu hỏi, gộp B7:D7
  *   dòng 8  2.1  Is customer data encrypted at rest?
  *   dòng 9  2.2  công thức ="Is TLS "&"1.2 or higher used?"
- * Cột C có dropdown Yes/No/N/A.
+ * Cột C có dropdown Yes/No/N/A; ô C4 có sẵn nền vàng (để test export giữ định dạng).
  */
 public final class TestWorkbooks {
 
@@ -52,6 +55,11 @@ public final class TestWorkbooks {
             sheet.addMergedRegion(new CellRangeAddress(2, 2, 0, 3));
 
             question(sheet, 3, "1.1", "Is MFA required for administrative access?");
+            CellStyle highlighted = workbook.createCellStyle();
+            highlighted.setFillForegroundColor(IndexedColors.LIGHT_YELLOW.getIndex());
+            highlighted.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            sheet.getRow(3).createCell(2).setCellStyle(highlighted);
+
             question(sheet, 4, "1.2", "Are user access rights reviewed quarterly?");
 
             sheet.createRow(6).createCell(1).setCellValue("2. Encryption");
