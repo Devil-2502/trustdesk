@@ -22,3 +22,7 @@ Thumbs.db
 
 # Archives
 *.zip
+
+# File upload khi chạy API ngoài Docker
+data/
+apps/api/data/
