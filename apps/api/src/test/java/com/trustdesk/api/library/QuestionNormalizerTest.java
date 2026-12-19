@@ -19,6 +19,8 @@ class QuestionNormalizerTest {
         "#5 - Is MFA required for administrative access.",
         "No. 3 Is MFA required for administrative access?",
         "AC-2.1 Is MFA required for administrative access?",
+        "TPRM-04. Is MFA required for administrative access?",
+        "GOV-01. IS MFA REQUIRED FOR ADMINISTRATIVE ACCESS?",
         "  Is   MFA required\tfor administrative access ?  ",
         "IS MFA REQUIRED FOR ADMINISTRATIVE ACCESS?",
     })

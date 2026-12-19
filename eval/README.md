@@ -22,6 +22,19 @@ docker run --rm -v "${PWD}:/w" -w /w python:3.12-slim python eval/retrieval_eval
 
 Kết quả mới nhất: [docs/retrieval-eval.md](../docs/retrieval-eval.md).
 
+## Kho câu trả lời: tiết kiệm lượt gọi LLM (v0.5)
+
+`library_savings.py` mô phỏng hai khách hàng gửi bảng hỏi gần giống nhau. Bảng thứ nhất là file mẫu 42 câu:
+AI soạn từng câu, người duyệt duyệt các câu có câu trả lời. Bảng thứ hai
+(`samples/questionnaires/second-customer-questionnaire.xlsx`, 47 câu) có bố cục khác, mã control dính vào
+câu hỏi, chữ hoa, dấu câu khác, và 5 câu mới. Script đếm bao nhiêu câu ở bảng thứ hai được lấy từ kho thay vì
+gọi LLM (mục tiêu > 80%). Cần đã thêm `GEMINI_API_KEY` vào `.env`; script tự nghỉ giữa các lần gọi nên mất
+khoảng 5 phút.
+
+```bash
+python eval/library_savings.py --out docs/library-savings.md
+```
+
 ## Câu trả lời của AI (v0.6)
 
 Bộ câu hỏi kèm đáp án chuẩn và script chấm câu trả lời, chạy trong CI.
