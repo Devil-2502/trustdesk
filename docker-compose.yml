@@ -24,6 +24,7 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required, see .env.example}
       STORAGE_DIR: /data/uploads
+      DOC_SERVICE_URL: http://doc-service:8000
     volumes:
       - uploads:/data/uploads
     ports:
@@ -31,6 +32,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      doc-service:
+        condition: service_started
 
   doc-service:
     build: ./apps/doc-service

@@ -10,7 +10,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import com.trustdesk.api.auth.EmailAlreadyUsedException;
 import com.trustdesk.api.auth.InvalidCredentialsException;
 import com.trustdesk.api.auth.TenantAccessDeniedException;
+import com.trustdesk.api.docservice.DocServiceUnavailableException;
+import com.trustdesk.api.docservice.DocumentParseException;
 import com.trustdesk.api.excel.InvalidSpreadsheetException;
+import com.trustdesk.api.knowledge.UnsupportedDocumentException;
 
 /**
  * Trả lỗi theo chuẩn RFC 9457 (Problem Details). Lớp cha đã xử lý sẵn lỗi validation (400).
@@ -42,6 +45,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     ProblemDetail handleNotFound(NotFoundException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler({UnsupportedDocumentException.class, DocumentParseException.class})
+    ProblemDetail handleBadDocument(RuntimeException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(DocServiceUnavailableException.class)
+    ProblemDetail handleDocServiceUnavailable(DocServiceUnavailableException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+            "Document processing is temporarily unavailable, please try again");
     }
 
     @ExceptionHandler(InvalidSpreadsheetException.class)
