@@ -7,7 +7,7 @@ services:
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     ports:
-      - "3307:3306"   # 3307 trên máy, tránh trùng MySQL của dự án khác
+      - "${MYSQL_HOST_PORT:-3306}:3306"   # đổi trong .env nếu cổng 3306 bị dự án khác chiếm
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
