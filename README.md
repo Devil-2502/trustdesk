@@ -6,11 +6,15 @@
 
 B2B vendors regularly receive 150–300 question security questionnaires (SIG, CAIQ, custom Excel sheets) from enterprise customers. Filling one in means digging through policies and past answers, and typically takes 5–15 hours. TrustDesk imports the customer's Excel file, drafts each answer from the company's own policies with citations, lets reviewers approve them, and exports the file back in its original format.
 
-> **Status: v0.2 (Excel round-trip).** Upload a customer questionnaire, map its columns, answer the questions and download the **same file** with answers filled in. AI-drafted answers (RAG) come next — see the [roadmap](#roadmap).
+> **Status: v0.3 (knowledge base + hybrid retrieval).** Upload policies, then search them with full-text + vector retrieval: on the sample questionnaire, the right policy section is in the top 6 for **20/20** questions ([evaluation](docs/retrieval-eval.md)). LLM-drafted answers with citations come next — see the [roadmap](#roadmap).
 
 ---
 
-## What works today (v0.2)
+## What works today (v0.3)
+
+- **Knowledge base**: upload policies (`.pdf`, `.docx`, `.md`, `.txt`); they are split into ~500-token chunks along headings and embedded with Gemini (`gemini-embedding-001`, 768 dims).
+- **Hybrid retrieval**: MySQL FULLTEXT + vector similarity, fused with Reciprocal Rank Fusion. Falls back to full-text if embeddings are unavailable.
+- **Measured, not guessed**: `eval/retrieval_eval.py` compares full-text, vector and hybrid on 20 questions with known answers. Hybrid: hit@6 20/20, hit@1 18/20, MRR 0.942. [Full report](docs/retrieval-eval.md).
 
 - **Excel import**: upload the customer's `.xlsx`, preview any sheet, click the question column, the answer column and the first row. Group headers (merged cells) and blank rows are skipped; formulas are evaluated.
 - **Answer editor**: every question keeps its exact cell (`Questionnaire!C12`); answers autosave, with progress and an "unanswered" filter.
@@ -79,7 +83,7 @@ More detail in [`docs/`](docs/).
 | `GET` | `/api/documents` | Bearer | List the tenant's documents |
 | `GET` | `/api/documents/{id}/chunks` | Bearer | See how a document was chunked |
 | `DELETE` | `/api/documents/{id}` | Bearer | Remove a document and its chunks |
-| `GET` | `/api/search?q=...&k=6` | Bearer | Debug hybrid retrieval: the chunks the AI would get, with full-text and vector ranks |
+| `GET` | `/api/search?q=...&k=6&mode=hybrid` | Bearer | Debug retrieval: the chunks the AI would get, with full-text and vector ranks (`mode`: `hybrid`, `fulltext`, `vector`) |
 
 ## Run locally
 
@@ -106,7 +110,7 @@ cd apps/doc-service && pip install -r requirements-dev.txt && pytest
 cd apps/web && npm ci && npm run lint && npm run build
 ```
 
-End-to-end smoke test against the running stack (Windows PowerShell), 21 checks covering auth, tenant isolation, Excel import and export:
+End-to-end smoke test against the running stack (Windows PowerShell), 26 checks covering auth, tenant isolation, Excel import/export, knowledge base and search:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
@@ -118,7 +122,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
 |---|---|---|
 | v0.1 | Monorepo, Docker Compose, CI, JWT auth, multi-tenancy, isolation tests | ✅ |
 | v0.2 | Import/export Excel questionnaires, preserving the original formatting; web UI | ✅ |
-| v0.3 | Upload policies → parse, chunk, embed; hybrid retrieval (full-text + vector) | ⏳ |
+| v0.3 | Upload policies → parse, chunk, embed; hybrid retrieval (full-text + vector), retrieval eval | ✅ |
 | v0.4 | LLM-drafted answers with structured output and a citation verifier | ⏳ |
 | v0.5 | Review queue and library of approved answers | ⏳ |
 | v0.6 | Background jobs with progress (SSE), LLM evaluation in CI | ⏳ |

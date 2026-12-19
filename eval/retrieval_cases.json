@@ -1,0 +1,25 @@
+{
+  "description": "20 questions from samples/questionnaires, each with the policy section(s) that answer it. A case passes if any expected heading is among the top 6 chunks given to the AI.",
+  "cases": [
+    {"id": "1.1", "question": "Do you maintain a documented information security policy approved by management?", "expected": ["Information Security Policy > 3. Approval and review"]},
+    {"id": "1.3", "question": "Do you have a designated person or team responsible for information security?", "expected": ["Information Security Policy > 4. Roles and responsibilities"]},
+    {"id": "1.4", "question": "Do all employees sign a confidentiality agreement before accessing customer data?", "expected": ["Information Security Policy > 5. Personnel security", "Access Control Policy > 6. Joiners, movers and leavers"]},
+    {"id": "1.5", "question": "Do employees complete security awareness training at least annually?", "expected": ["Information Security Policy > 6. Security awareness training"]},
+    {"id": "2.1", "question": "Is access to production systems granted on a least-privilege basis?", "expected": ["Access Control Policy > 1. Principles"]},
+    {"id": "2.2", "question": "Is multi-factor authentication (MFA) required for all administrative access?", "expected": ["Access Control Policy > 3. Authentication"]},
+    {"id": "2.3", "question": "Are user access rights reviewed at least quarterly?", "expected": ["Access Control Policy > 5. Access reviews"]},
+    {"id": "2.4", "question": "Are accounts of departing employees disabled within 24 hours?", "expected": ["Access Control Policy > 6. Joiners, movers and leavers"]},
+    {"id": "2.5", "question": "Do you enforce a password policy with a minimum length of 12 characters?", "expected": ["Access Control Policy > 3. Authentication"]},
+    {"id": "3.1", "question": "Is customer data encrypted at rest? Please specify the algorithm.", "expected": ["Cryptography and Data Protection Policy > 2. Encryption at rest"]},
+    {"id": "3.2", "question": "Is customer data encrypted in transit using TLS 1.2 or higher?", "expected": ["Cryptography and Data Protection Policy > 3. Encryption in transit"]},
+    {"id": "3.3", "question": "How are encryption keys managed and rotated?", "expected": ["Cryptography and Data Protection Policy > 4. Key management"]},
+    {"id": "3.4", "question": "Is customer data logically segregated from other customers' data?", "expected": ["Cryptography and Data Protection Policy > 5. Tenant segregation"]},
+    {"id": "4.1", "question": "Where is customer data hosted (cloud provider and region)?", "expected": ["Infrastructure and Operations Security Policy > 1. Hosting"]},
+    {"id": "4.5", "question": "Are security patches applied within 30 days of release for critical vulnerabilities?", "expected": ["Infrastructure and Operations Security Policy > 5. Patch management", "Infrastructure and Operations Security Policy > 6. Vulnerability management"]},
+    {"id": "5.2", "question": "Has an independent penetration test been performed in the last 12 months?", "expected": ["Infrastructure and Operations Security Policy > 6. Vulnerability management"]},
+    {"id": "6.2", "question": "How long are security logs retained?", "expected": ["Infrastructure and Operations Security Policy > 7. Logging and monitoring", "Cryptography and Data Protection Policy > 6. Data retention and deletion"]},
+    {"id": "7.3", "question": "Will you notify customers of a security incident affecting their data? Within what timeframe?", "expected": ["Incident Response Plan > 4. Customer notification"]},
+    {"id": "8.4", "question": "What are your RPO and RTO targets?", "expected": ["Business Continuity and Backup Policy > 2. Recovery objectives"]},
+    {"id": "9.2", "question": "Do you have a SOC 2 Type II report?", "expected": ["Vendor and Subprocessor Management Policy > 3. Certifications and audits"]}
+  ]
+}

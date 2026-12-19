@@ -46,16 +46,22 @@ public class RetrievalService {
     }
 
     public SearchResponse search(String query, int limit) {
+        return search(query, limit, SearchMode.HYBRID);
+    }
+
+    public SearchResponse search(String query, int limit, SearchMode mode) {
         Long tenantId = TenantContext.requireTenantId();
 
-        List<Long> fullText = fullTextSearch(tenantId, query);
+        List<Long> fullText = mode.usesFullText() ? fullTextSearch(tenantId, query) : List.of();
 
         List<Long> vector = List.of();
         boolean vectorSearch = false;
         String vectorError = null;
         try {
-            vector = vectorSearch(tenantId, query);
-            vectorSearch = true;
+            if (mode.usesVector()) {
+                vector = vectorSearch(tenantId, query);
+                vectorSearch = true;
+            }
         } catch (EmbeddingUnavailableException e) {
             // Không có embedding cho câu hỏi: vẫn trả kết quả full-text thay vì báo lỗi
             log.warn("Vector search skipped: {}", e.getMessage());

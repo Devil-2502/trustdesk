@@ -123,11 +123,36 @@ class HybridSearchTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void singleMethodModesAreAvailableForEvaluation() throws Exception {
+        String token = register("Mode Corp");
+        upload(token);
+        when(docService.embed(anyList(), eq("query"), isNull()))
+            .thenReturn(new Embeddings("fake", 2, List.of(MFA)));
+
+        // Chỉ full-text: "2FA" không khớp chữ nào nên không có kết quả
+        mvc.perform(get("/api/search").param("q", "Is 2FA enforced?").param("mode", "fulltext")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+            .andExpect(jsonPath("$.vectorSearch").value(false))
+            .andExpect(jsonPath("$.results.length()").value(0));
+
+        // Chỉ vector: không có hạng full-text nào
+        mvc.perform(get("/api/search").param("q", "Is 2FA enforced?").param("mode", "vector")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+            .andExpect(jsonPath("$.vectorSearch").value(true))
+            .andExpect(jsonPath("$.results[0].heading").value("Access Control Policy > Authentication"))
+            .andExpect(jsonPath("$.results[*].fullTextRank", org.hamcrest.Matchers.everyItem(
+                org.hamcrest.Matchers.nullValue())));
+    }
+
+    @Test
     void invalidQueriesAreRejected() throws Exception {
         String token = register("Validation Corp");
 
         search(token, " ").andExpect(status().isBadRequest());
         mvc.perform(get("/api/search").param("q", "mfa").param("k", "50")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/search").param("q", "mfa").param("mode", "magic")
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)))
             .andExpect(status().isBadRequest());
     }
