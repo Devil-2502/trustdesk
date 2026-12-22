@@ -6,11 +6,16 @@
 
 B2B vendors regularly receive 150–300 question security questionnaires (SIG, CAIQ, custom Excel sheets) from enterprise customers. Filling one in means digging through policies and past answers, and typically takes 5–15 hours. TrustDesk imports the customer's Excel file, drafts each answer from the company's own policies with citations, lets reviewers approve them, and exports the file back in its original format.
 
-> **Status: v0.5 (team review and an answer library).** Upload policies and a customer questionnaire; the AI drafts each answer from your own policies, every citation is checked against the source text, certification answers are gated by expiry dates, and your team reviews and approves before exporting the original Excel file. Approved answers are reused on the next questionnaire: **85% fewer LLM calls** on a repeat questionnaire. Background jobs come next — see the [roadmap](#roadmap).
+> **Status: v0.6 (background jobs, measured AI quality).** Upload policies and a customer questionnaire; a background job drafts every answer from your own policies while you watch progress live, every citation is checked against the source text, and your team reviews and approves before exporting the original Excel file. On 50 CAIQ-style questions the AI picks the right answer **50/50** times and says "not enough information" instead of inventing on all 6 questions the policies do not cover; the job survives the API being killed mid-run with no duplicate writes. Approved answers are reused on the next questionnaire (85% fewer LLM calls). Deployment and a public demo come next — see the [roadmap](#roadmap).
 
 ---
 
-## What works today (v0.5)
+## What works today (v0.6)
+
+- **Draft a whole questionnaire in the background**: one click starts a job on the server; progress streams to the browser over Server-Sent Events, and closing the tab does not stop it. Workers claim questions with `SELECT … FOR UPDATE SKIP LOCKED`, so several workers (or API containers) never draft the same question.
+- **Survives crashes, never writes twice**: each claimed question carries a lease; saving the answer and marking the question done happen in one transaction, only if the lease is still held. Killing the API container mid-job (`docker compose kill api`): the job resumed on its own, 50/50 questions done, 0 duplicates. [Report](docs/kill-test.md).
+- **Rate limits handled**: 429 and "model overloaded" errors are retried with exponential backoff and jitter; a missing API key fails at once instead of retrying. LLM calls are paced to fit the free tier.
+- **AI quality measured on every relevant PR**: 50 CAIQ-style questions with expected answers. Latest run: right answer type 50/50, right policy cited 44/44, "not enough information" on 6/6 uncovered questions, 0 Yes/No answers without a verified citation. Runs in GitHub Actions when a PR has the `eval` label and fails below 80%. [Report](docs/answer-eval.md).
 
 - **Answer library that pays for itself**: approved answers are stored by a hash of the normalized question (numbering, control IDs like `IAM-02.`, case and punctuation ignored) and reused without calling the LLM. On a second customer's questionnaire with a different layout and wording, 40 of 47 questions came from the library: **85% fewer LLM calls, 6× fewer tokens**. Library answers still go through the certification-expiry check. [Full report](docs/library-savings.md).
 - **Team review**: a review queue across all questionnaires, filtered by status and assignee ("mine", "unassigned"), with pagination. Owners and reviewers assign questions; roles decide who can edit, approve or only read.
@@ -67,6 +72,11 @@ flowchart LR
 | Certification answers are gated by a claims table | Policies go stale. A "Yes" to "Do you have a SOC 2 report?" stays high-confidence only if a non-expired claim is on file; otherwise it is flagged for review. |
 | Approved answers are reused by exact normalized-question hash | Questionnaires repeat the same questions. A SHA-256 of the normalized question (numbering, control IDs, case, spacing and punctuation removed) finds an approved answer with one indexed lookup and skips the LLM. Matching is deliberately exact: a wrong match would reuse the answer to a different question. |
 | Roles read from the database, not the JWT | A role change takes effect on the next request instead of when the old token expires. Answerers edit, reviewers approve and assign, viewers only read. |
+| Job queue in MySQL with `FOR UPDATE SKIP LOCKED` | No extra broker to run. Workers skip rows another worker holds instead of waiting, so throughput scales with workers and no question is drafted twice. |
+| Lease + "save and mark done" in one transaction | A worker that dies mid-question loses its lease and the question is redrafted; a worker that comes back late cannot save, because its lease token no longer matches. At-least-once drafting, exactly-once saving. |
+| One running job per questionnaire enforced by a unique key | `UNIQUE (questionnaire_id, active)` with `active = NULL` once finished: two clicks (or two users) get the same job, without a check-then-insert race. |
+| SSE read with `fetch`, not `EventSource` | `EventSource` cannot send an `Authorization` header; putting the JWT in the URL would leak it into proxy logs. |
+| AI eval behind a PR label | Real LLM calls cost quota and minutes, so the 50-question eval runs only when a change can affect answers (prompt, chunking, retrieval) and blocks the PR below 80%. |
 | Optimistic locking on questions | Two reviewers editing the same answer: the second save gets 409 instead of silently overwriting the first. |
 | Native SQL always filters `tenant_id` explicitly | Hibernate filters do not apply to native queries, so the retrieval SQL carries the tenant condition itself, and a test proves another tenant gets nothing. |
 | Export edits the customer's own workbook | Only answer cells change, so merged cells, dropdowns, styles and other sheets survive. Rebuilding a new file would lose them. |
@@ -145,6 +155,12 @@ End-to-end smoke test against the running stack (Windows PowerShell), 26 checks 
 powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
 ```
 
+Crash test: kill the API container in the middle of a draft job, then check in MySQL that the job finished with no duplicate or missing answers:
+
+```bash
+python scripts/kill_test.py --out docs/kill-test.md
+```
+
 ## Roadmap
 
 | Version | Scope | Status |
@@ -154,7 +170,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
 | v0.3 | Upload policies → parse, chunk, embed; hybrid retrieval (full-text + vector), retrieval eval | ✅ |
 | v0.4 | LLM-drafted answers with structured output, citation verifier, certification claims, review UI | ✅ |
 | v0.5 | Review queue, roles, optimistic locking, library of approved answers (85% fewer LLM calls on a repeat questionnaire) | ✅ |
-| v0.6 | Background jobs with progress (SSE), LLM evaluation in CI | ⏳ |
+| v0.6 | Background jobs (SKIP LOCKED, leases, retry with backoff), live progress over SSE, 50-question AI eval in CI, crash test | ✅ |
 | v1.0 | Public demo mode, deployment | ⏳ |
 
 ## Project structure
@@ -165,7 +181,7 @@ apps/
   doc-service/    FastAPI document service
   web/            React frontend
 docs/             guides and architecture decisions
-eval/             retrieval eval, answer-library savings, AI answer-quality eval (v0.6)
+eval/             retrieval eval, answer-library savings, AI answer-quality eval
 samples/          sample questionnaire and policies
-scripts/          smoke tests
+scripts/          smoke tests, kill test
 ```
