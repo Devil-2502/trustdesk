@@ -82,7 +82,7 @@ public class DraftJobStore {
             """, jobId, tenantId, questionnaireId);
         jdbc.update("UPDATE draft_jobs SET total = ? WHERE id = ? AND tenant_id = ?", count, jobId, tenantId);
         if (count == 0) {
-            jdbc.update("UPDATE draft_jobs SET status = ?, finished_at = NOW(3) WHERE id = ?", JOB_DONE, jobId);
+            jdbc.update("UPDATE draft_jobs SET status = ?, active = NULL, finished_at = NOW(3) WHERE id = ?", JOB_DONE, jobId);
         }
         return count;
     }
@@ -181,7 +181,7 @@ public class DraftJobStore {
             FOR SHARE
             """, Integer.class, jobId);
         if (open != null && open == 0) {
-            jdbc.update("UPDATE draft_jobs SET status = ?, finished_at = NOW(3) WHERE id = ? AND status = ?",
+            jdbc.update("UPDATE draft_jobs SET status = ?, active = NULL, finished_at = NOW(3) WHERE id = ? AND status = ?",
                 JOB_DONE, jobId, JOB_RUNNING);
         }
     }
@@ -196,7 +196,7 @@ public class DraftJobStore {
             return false;
         }
         if (JOB_RUNNING.equals(status.get())) {
-            jdbc.update("UPDATE draft_jobs SET status = ?, finished_at = NOW(3) WHERE id = ?", JOB_CANCELLED, jobId);
+            jdbc.update("UPDATE draft_jobs SET status = ?, active = NULL, finished_at = NOW(3) WHERE id = ?", JOB_CANCELLED, jobId);
             jdbc.update("UPDATE draft_job_items SET status = ? WHERE job_id = ? AND status = ?",
                 ITEM_CANCELLED, jobId, ITEM_PENDING);
         }

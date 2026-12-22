@@ -13,10 +13,11 @@ CREATE TABLE draft_jobs (
     total            INT         NOT NULL DEFAULT 0,
     created_at       TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     finished_at      TIMESTAMP(3) NULL,
-    -- Mỗi bảng hỏi chỉ có tối đa một job đang chạy, do database bảo đảm:
-    -- cột này bằng questionnaire_id khi job đang chạy, NULL khi đã xong; UNIQUE bỏ qua các giá trị NULL.
-    -- Bấm "Soạn tất cả" hai lần (hoặc hai người bấm cùng lúc) nhận lại cùng một job thay vì tạo job thứ hai.
-    active_questionnaire_id BIGINT AS (CASE WHEN status = 'RUNNING' THEN questionnaire_id END) STORED,
+    -- Mỗi bảng hỏi chỉ có tối đa một job đang chạy, do database bảo đảm: active = 1 khi đang chạy, NULL khi
+    -- đã xong; UNIQUE (questionnaire_id, active) bỏ qua các dòng có NULL. Bấm "Soạn tất cả" hai lần (hoặc hai
+    -- người bấm cùng lúc) nhận lại cùng một job thay vì tạo job thứ hai.
+    -- (Không dùng generated column theo status được: MySQL cấm ON DELETE CASCADE trên cột gốc của nó.)
+    active           TINYINT     NULL DEFAULT 1,
     PRIMARY KEY (id),
     CONSTRAINT fk_draft_jobs_tenant
         FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE CASCADE,
@@ -25,7 +26,10 @@ CREATE TABLE draft_jobs (
     CONSTRAINT fk_draft_jobs_user
         FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE CASCADE,
     CONSTRAINT chk_draft_jobs_status CHECK (status IN ('RUNNING', 'DONE', 'CANCELLED')),
-    UNIQUE KEY uk_draft_jobs_active (active_questionnaire_id),
+    -- active luôn khớp với status, kể cả khi ai đó sửa tay trong database
+    CONSTRAINT chk_draft_jobs_active
+        CHECK ((status = 'RUNNING' AND active = 1) OR (status <> 'RUNNING' AND active IS NULL)),
+    UNIQUE KEY uk_draft_jobs_active (questionnaire_id, active),
     INDEX idx_draft_jobs_tenant_questionnaire (tenant_id, questionnaire_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
