@@ -1,5 +1,6 @@
 package com.trustdesk.api.tenant;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 import org.hibernate.annotations.CreationTimestamp;
@@ -27,6 +28,14 @@ public class Tenant {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    /** REGULAR, TEMPLATE hoặc DEMO. Do database gán (mặc định REGULAR); tenant demo được tạo bằng SQL. */
+    @Column(name = "kind", insertable = false, updatable = false)
+    private String kind;
+
+    /** Chỉ tenant demo có hạn: sau thời điểm này job dọn dẹp ban đêm xoá nó. */
+    @Column(name = "expires_at", insertable = false, updatable = false)
+    private Instant expiresAt;
+
     protected Tenant() {
         // JPA cần constructor không tham số
     }
@@ -49,5 +58,13 @@ public class Tenant {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public boolean isDemo() {
+        return "DEMO".equals(kind);
+    }
+
+    public Instant getExpiresAt() {
+        return expiresAt;
     }
 }

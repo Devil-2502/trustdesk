@@ -11,6 +11,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import com.trustdesk.api.auth.EmailAlreadyUsedException;
 import com.trustdesk.api.auth.InvalidCredentialsException;
 import com.trustdesk.api.auth.TenantAccessDeniedException;
+import com.trustdesk.api.demo.DemoLimitException;
+import com.trustdesk.api.demo.DemoUnavailableException;
 import com.trustdesk.api.docservice.DocServiceUnavailableException;
 import com.trustdesk.api.docservice.DocumentParseException;
 import com.trustdesk.api.docservice.DraftUnavailableException;
@@ -25,6 +27,16 @@ import com.trustdesk.api.team.InvalidMemberException;
  */
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    @ExceptionHandler(DemoLimitException.class)
+    ProblemDetail demoLimit(DemoLimitException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage());
+    }
+
+    @ExceptionHandler(DemoUnavailableException.class)
+    ProblemDetail demoUnavailable(DemoUnavailableException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
 
     @ExceptionHandler(EmailAlreadyUsedException.class)
     ProblemDetail handleEmailAlreadyUsed(EmailAlreadyUsedException e) {

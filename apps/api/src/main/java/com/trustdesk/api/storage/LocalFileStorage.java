@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Comparator;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -50,6 +51,25 @@ public class LocalFileStorage implements FileStorage {
             Files.deleteIfExists(resolve(key));
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot delete " + key, e);
+        }
+    }
+
+    @Override
+    public void deletePrefix(String prefix) {
+        if (prefix == null || prefix.isBlank() || prefix.equals("/")) {
+            throw new IllegalArgumentException("Refusing to delete the whole storage");
+        }
+        Path dir = resolve(prefix);
+        if (dir.equals(root) || !Files.exists(dir)) {
+            return;
+        }
+        try (var paths = Files.walk(dir)) {
+            // Xoá từ trong ra ngoài: file trước, thư mục sau
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot delete " + prefix, e);
         }
     }
 

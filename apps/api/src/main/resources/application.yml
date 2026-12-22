@@ -19,6 +19,9 @@ spring:
 
 server:
   port: 8080
+  # Sau proxy (nginx, Caddy): lấy IP thật của người dùng từ X-Forwarded-For, chỉ khi request đến từ mạng nội bộ.
+  # Giới hạn số phiên demo theo IP cần điều này; IP từ ngoài internet tự gửi header giả sẽ bị bỏ qua.
+  forward-headers-strategy: native
 
 management:
   endpoints:
@@ -44,3 +47,12 @@ trustdesk:
     max-attempts: 5                 # lỗi tạm thời (429, LLM quá tải) thử lại tối đa bấy nhiêu lần
     backoff-base: PT5S              # chờ ~5s, ~10s, ~20s... giữa các lần thử
     backoff-max: PT2M
+  demo:
+    enabled: ${DEMO_ENABLED:false}       # bật nút "Thử demo" (máy chủ public); máy dev không cần
+    session-ttl: PT24H                   # mỗi phiên demo tự xoá sau chừng này
+    sessions-per-ip-per-hour: 5
+    llm-calls-per-tenant-per-day: 30     # đủ soạn các câu mới của bảng hỏi thứ hai và vài lần soạn lại
+    llm-calls-per-day: ${DEMO_LLM_CALLS_PER_DAY:500}   # trần cho cả demo, giữ quota Gemini miễn phí
+    uploads-per-tenant-per-day: 3
+    cleanup-cron: "0 0 3 * * *"          # 3 giờ sáng mỗi đêm
+    cleanup-zone: Asia/Ho_Chi_Minh

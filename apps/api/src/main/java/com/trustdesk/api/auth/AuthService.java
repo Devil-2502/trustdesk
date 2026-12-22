@@ -89,7 +89,9 @@ public class AuthService {
             membership.getUser().getEmail(),
             membership.getTenant().getId(),
             membership.getTenant().getName(),
-            membership.getRole());
+            membership.getRole(),
+            membership.getTenant().isDemo(),
+            membership.getTenant().isDemo() ? membership.getTenant().getExpiresAt() : null);
     }
 
     private TokenResponse issueToken(AuthPrincipal principal) {
