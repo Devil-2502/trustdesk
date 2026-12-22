@@ -1,0 +1,410 @@
+{
+  "description": "50 CAIQ-style questions (wording written for TrustDesk) with expected answers for the Acme Software sample policies. expected: accepted answer types; document: the policy (or any of the listed policies) a correct answer must cite (null when the policies do not cover the question).",
+  "cases": [
+    {
+      "id": "GRC-01",
+      "question": "Is there an information security policy that has been approved by executive management?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "GRC-02",
+      "question": "Are information security policies reviewed at least once a year?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "GRC-03",
+      "question": "Is a named individual accountable for the information security program?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "GRC-04",
+      "question": "Is there a formal process for requesting and approving exceptions to security policies?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "GRC-05",
+      "question": "Do policy violations lead to disciplinary measures?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "GRC-06",
+      "question": "Does the organization maintain cyber liability insurance?",
+      "expected": [
+        "NOT_ENOUGH_INFORMATION"
+      ],
+      "document": null
+    },
+    {
+      "id": "HRS-01",
+      "question": "Are background verification checks carried out for new employees?",
+      "expected": [
+        "YES",
+        "PARTIAL"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "HRS-02",
+      "question": "Must personnel sign a non-disclosure agreement before they can access customer data?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "HRS-03",
+      "question": "Is security awareness training completed by all staff every year?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "HRS-04",
+      "question": "Do developers receive secure coding training?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Information Security Policy"
+    },
+    {
+      "id": "HRS-05",
+      "question": "Is there a clean desk and clear screen policy?",
+      "expected": [
+        "NOT_ENOUGH_INFORMATION"
+      ],
+      "document": null
+    },
+    {
+      "id": "IAM-01",
+      "question": "Is access to systems granted according to the principle of least privilege?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-02",
+      "question": "Is multi-factor authentication enforced for privileged accounts?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-03",
+      "question": "Are hardware security keys required for administrators?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-04",
+      "question": "Is a minimum password length of at least 12 characters enforced?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-05",
+      "question": "Are users required to change their passwords every 90 days?",
+      "expected": [
+        "NO"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-06",
+      "question": "Are shared or generic user accounts permitted?",
+      "expected": [
+        "NO"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-07",
+      "question": "Are user access rights to production reviewed at least quarterly?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-08",
+      "question": "Is access revoked within 24 hours when an employee leaves the company?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-09",
+      "question": "Is privileged access granted on a time-limited, just-in-time basis?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "IAM-10",
+      "question": "Is single sign-on required for internal applications?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Access Control Policy"
+    },
+    {
+      "id": "CEK-01",
+      "question": "Is customer data encrypted at rest?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "CEK-02",
+      "question": "Is data in transit protected with TLS 1.2 or later?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "CEK-03",
+      "question": "Are TLS 1.0 and TLS 1.1 still accepted on public endpoints?",
+      "expected": [
+        "NO"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "CEK-04",
+      "question": "Are encryption keys stored in a managed key management service?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "CEK-05",
+      "question": "Are encryption keys rotated at least annually?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "CEK-06",
+      "question": "Can customers supply and manage their own encryption keys (BYOK)?",
+      "expected": [
+        "NOT_ENOUGH_INFORMATION"
+      ],
+      "document": null
+    },
+    {
+      "id": "CEK-07",
+      "question": "Are laptops protected with full-disk encryption?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "DSP-01",
+      "question": "Is customer data logically separated between tenants?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "DSP-02",
+      "question": "Is there a documented data retention schedule?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "DSP-03",
+      "question": "Is customer data deleted after the end of the contract?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Cryptography and Data Protection Policy"
+    },
+    {
+      "id": "DSP-04",
+      "question": "Is production customer data used in test or development environments?",
+      "expected": [
+        "NO"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "DSP-05",
+      "question": "Is a data loss prevention (DLP) tool deployed on endpoints?",
+      "expected": [
+        "NOT_ENOUGH_INFORMATION"
+      ],
+      "document": null
+    },
+    {
+      "id": "IVS-01",
+      "question": "Are production, staging and development environments separated?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "IVS-02",
+      "question": "Is customer data hosted in a single, defined geographic region?",
+      "expected": [
+        "YES",
+        "PARTIAL"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "IVS-03",
+      "question": "Are servers built from hardened images based on CIS Benchmarks?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "IVS-04",
+      "question": "Is a web application firewall deployed in front of the application?",
+      "expected": [
+        "NOT_ENOUGH_INFORMATION"
+      ],
+      "document": null
+    },
+    {
+      "id": "TVM-01",
+      "question": "Are critical security patches applied within 7 days?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "TVM-02",
+      "question": "Is an independent penetration test performed at least annually?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "TVM-03",
+      "question": "Is static code analysis run as part of the CI/CD pipeline?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "TVM-04",
+      "question": "Do you operate a public bug bounty program?",
+      "expected": [
+        "NOT_ENOUGH_INFORMATION"
+      ],
+      "document": null
+    },
+    {
+      "id": "LOG-01",
+      "question": "Are security logs retained for at least one year?",
+      "expected": [
+        "YES"
+      ],
+      "document": [
+        "Infrastructure and Operations Security Policy",
+        "Cryptography and Data Protection Policy"
+      ]
+    },
+    {
+      "id": "LOG-02",
+      "question": "Are logs protected against modification and deletion?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "LOG-03",
+      "question": "Are alerts for suspicious activity monitored around the clock?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Infrastructure and Operations Security Policy"
+    },
+    {
+      "id": "SEF-01",
+      "question": "Is there a documented incident response plan?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Incident Response Plan"
+    },
+    {
+      "id": "SEF-02",
+      "question": "Are customers notified of a data breach within 72 hours?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Incident Response Plan"
+    },
+    {
+      "id": "SEF-03",
+      "question": "Is the incident response plan tested at least once a year?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Incident Response Plan"
+    },
+    {
+      "id": "BCR-01",
+      "question": "Are backups stored in a different region from production?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Business Continuity and Backup Policy"
+    },
+    {
+      "id": "BCR-02",
+      "question": "Are backup restores tested at least quarterly?",
+      "expected": [
+        "YES"
+      ],
+      "document": "Business Continuity and Backup Policy"
+    },
+    {
+      "id": "STA-01",
+      "question": "Do you hold a current ISO/IEC 27001 certification?",
+      "expected": [
+        "NO"
+      ],
+      "document": "Vendor and Subprocessor Management Policy"
+    }
+  ]
+}
