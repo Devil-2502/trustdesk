@@ -1,0 +1,28 @@
+# Caddy tự xin và tự gia hạn chứng chỉ HTTPS từ Let's Encrypt cho {$DOMAIN}.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# doc-service gọi Gemini bằng key của chủ máy chủ: chỉ để lộ trang health ra internet,
+	# mọi endpoint khác (/parse, /embed, /draft) chỉ API bên trong mạng Docker gọi được.
+	handle /ai/health {
+		reverse_proxy web:80
+	}
+	handle /ai/* {
+		respond "Not found" 404
+	}
+
+	# Còn lại: web (nginx) phục vụ trang React và chuyển /api/ vào Spring Boot.
+	# Server-Sent Events (tiến độ job) đi qua được: Caddy tự gửi ngay từng sự kiện với text/event-stream.
+	handle {
+		reverse_proxy web:80
+	}
+}

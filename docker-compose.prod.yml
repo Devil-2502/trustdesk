@@ -1,0 +1,89 @@
+# Chạy TrustDesk trên một máy chủ: Caddy nhận HTTPS (tự xin chứng chỉ Let's Encrypt) rồi chuyển vào web.
+# Chỉ cổng 80 và 443 mở ra internet; MySQL, API và doc-service chỉ nói chuyện trong mạng nội bộ của Docker.
+#
+#   cp deploy/env.prod.example .env   # rồi sửa DOMAIN, mật khẩu, JWT_SECRET, GEMINI_API_KEY
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Xem docs/deploy.md để biết từng bước, từ tạo máy tới sao lưu.
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-trustdesk}
+      MYSQL_USER: ${MYSQL_USER:-trustdesk}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    # Máy nhỏ: bộ đệm InnoDB vừa phải, tắt performance_schema (tốn ~400 MB RAM mà không dùng tới)
+    command: ["--innodb-buffer-pool-size=256M", "--performance-schema=OFF"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    mem_limit: 900m
+
+  doc-service:
+    build: ./apps/doc-service
+    restart: unless-stopped
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?set GEMINI_API_KEY in .env}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+    mem_limit: 400m
+
+  api:
+    build: ./apps/api
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-trustdesk}
+      DB_USER: ${MYSQL_USER:-trustdesk}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (at least 32 characters)}
+      STORAGE_DIR: /data/uploads
+      DOC_SERVICE_URL: http://doc-service:8000
+      LLM_MIN_INTERVAL: ${LLM_MIN_INTERVAL:-PT4S}
+      DEMO_ENABLED: ${DEMO_ENABLED:-true}
+      DEMO_LLM_CALLS_PER_DAY: ${DEMO_LLM_CALLS_PER_DAY:-500}
+      # JVM dùng tối đa 75% giới hạn RAM của container thay vì đoán theo RAM cả máy
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      doc-service:
+        condition: service_started
+    mem_limit: 1g
+
+  web:
+    build: ./apps/web
+    restart: unless-stopped
+    depends_on:
+      - api
+    mem_limit: 128m
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env, e.g. trustdesk.example.com or 1-2-3-4.sslip.io}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data       # chứng chỉ HTTPS: giữ lại khi khởi động lại để không xin lại liên tục
+      - caddy-config:/config
+    depends_on:
+      - web
+    mem_limit: 128m
+
+volumes:
+  mysql-data:
+  uploads:
+  caddy-data:
+  caddy-config:
