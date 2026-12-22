@@ -1,0 +1,84 @@
+name: AI eval
+
+# Gọi LLM thật nên tốn quota và mất vài phút: không chạy ở mọi PR, chỉ khi PR có label "eval"
+# (gắn label khi đổi prompt, chunking, retrieval...) hoặc chạy tay từ tab Actions.
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: eval-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  answers:
+    name: Answer quality (50 CAIQ questions)
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'eval')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MIN_ACCURACY: "0.80"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Gemini key secret
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add a GEMINI_API_KEY repository secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Write .env for Docker Compose
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          {
+            echo "MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)"
+            echo "MYSQL_DATABASE=trustdesk"
+            echo "MYSQL_USER=trustdesk"
+            echo "MYSQL_PASSWORD=$(openssl rand -hex 16)"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "GEMINI_API_KEY=$GEMINI_API_KEY"
+            echo "LLM_MIN_INTERVAL=PT4S"
+          } > .env
+
+      - name: Start MySQL, doc-service and API
+        run: |
+          docker compose up -d --build mysql doc-service api
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:8080/api/health > /dev/null; then echo "API is up"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::API did not start"; docker compose logs api; exit 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Draft and grade 50 questions
+        run: |
+          python eval/answer_eval.py \
+            --min-accuracy "$MIN_ACCURACY" \
+            --out answer-eval.md --json answer-eval.json \
+            --model-note "CI run ${{ github.run_number }}"
+
+      - name: Publish report
+        if: always()
+        run: |
+          if [ -f answer-eval.md ]; then cat answer-eval.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: answer-eval
+          path: |
+            answer-eval.md
+            answer-eval.json
+          if-no-files-found: ignore
+
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose logs --tail 200 api doc-service
