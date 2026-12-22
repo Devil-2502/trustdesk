@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -170,12 +172,13 @@ class DraftJobTest extends AbstractIntegrationTest {
         long questionnaireId = questionnaire(token);
         int count = questions(token, questionnaireId).size();
         AtomicInteger calls = new AtomicInteger();
-        when(docService.draft(anyString(), anyList())).thenAnswer(call -> {
+        // doAnswer(...).when(...): when(mock.draft(...)) sẽ gọi luôn stub cũ trong setUp với danh sách rỗng
+        doAnswer(call -> {
             if (calls.incrementAndGet() == 1) {
                 throw new DraftUnavailableException("Drafting failed (429): quota exceeded", 429);
             }
             return answerFromFirstSource(call.getArgument(1));
-        });
+        }).when(docService).draft(anyString(), anyList());
 
         long jobId = startJob(token, questionnaireId, 202).get("id").asLong();
         drain();
@@ -194,8 +197,8 @@ class DraftJobTest extends AbstractIntegrationTest {
         uploadPolicy(token);
         long questionnaireId = questionnaire(token);
         int count = questions(token, questionnaireId).size();
-        when(docService.draft(anyString(), anyList()))
-            .thenThrow(new DraftUnavailableException("Drafting failed (503): LLM is not configured", 503));
+        doThrow(new DraftUnavailableException("Drafting failed (503): LLM is not configured", 503))
+            .when(docService).draft(anyString(), anyList());
 
         long jobId = startJob(token, questionnaireId, 202).get("id").asLong();
         drain();
