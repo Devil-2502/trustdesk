@@ -6,6 +6,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.trustdesk.api.demo.DemoLimits;
 import com.trustdesk.api.auth.EmailAlreadyUsedException;
 import com.trustdesk.api.questionnaire.InvalidAnswerStateException;
 import com.trustdesk.api.questionnaire.QuestionRepository;
@@ -29,15 +30,18 @@ public class TeamService {
     private final QuestionRepository questions;
     private final PasswordEncoder passwordEncoder;
     private final Permissions permissions;
+    private final DemoLimits demoLimits;
 
     public TeamService(MembershipRepository memberships, UserRepository users, TenantRepository tenants,
-                       QuestionRepository questions, PasswordEncoder passwordEncoder, Permissions permissions) {
+                       QuestionRepository questions, PasswordEncoder passwordEncoder, Permissions permissions,
+                       DemoLimits demoLimits) {
         this.memberships = memberships;
         this.users = users;
         this.tenants = tenants;
         this.questions = questions;
         this.passwordEncoder = passwordEncoder;
         this.permissions = permissions;
+        this.demoLimits = demoLimits;
     }
 
     @Transactional(readOnly = true)
@@ -53,6 +57,8 @@ public class TeamService {
     @Transactional
     public MemberResponse add(AddMemberRequest request) {
         permissions.requireOwner();
+        // Bản demo: không thêm người hay đổi vai trò (không để demo thành chỗ tạo tài khoản thật)
+        demoLimits.requireNotDemo(permissions.principal().tenantId(), "Managing team members");
         var principal = permissions.principal();
         String email = User.normalizeEmail(request.email());
         User user = users.findByEmail(email).orElse(null);
@@ -72,6 +78,8 @@ public class TeamService {
     @Transactional
     public MemberResponse changeRole(Long userId, ChangeRoleRequest request) {
         permissions.requireOwner();
+        // Bản demo: không thêm người hay đổi vai trò (không để demo thành chỗ tạo tài khoản thật)
+        demoLimits.requireNotDemo(permissions.principal().tenantId(), "Managing team members");
         var principal = permissions.principal();
         Membership membership = find(userId, principal.tenantId());
         if (membership.getRole() == Role.OWNER && request.role() != Role.OWNER) {
@@ -84,6 +92,8 @@ public class TeamService {
     @Transactional
     public void remove(Long userId) {
         permissions.requireOwner();
+        // Bản demo: không thêm người hay đổi vai trò (không để demo thành chỗ tạo tài khoản thật)
+        demoLimits.requireNotDemo(permissions.principal().tenantId(), "Managing team members");
         Long tenantId = permissions.principal().tenantId();
         Membership membership = find(userId, tenantId);
         if (membership.getRole() == Role.OWNER) {

@@ -80,6 +80,7 @@ function App() {
         </>
       }
     >
+      {me?.demo && <DemoBanner expiresAt={me.demoExpiresAt} />}
       {route.page === 'questionnaire' ? (
         <QuestionnairePage key={route.id} id={route.id} />
       ) : route.page === 'documents' ? (
@@ -94,6 +95,20 @@ function App() {
         <ListPage />
       )}
     </Shell>
+  )
+}
+
+/** Nhắc rằng đây là dữ liệu mẫu và gợi ý việc nên thử trước. */
+function DemoBanner({ expiresAt }: { expiresAt: string | null }) {
+  const until = expiresAt
+    ? new Date(expiresAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+    : null
+  return (
+    <div className="demo-banner">
+      <strong>Bản demo</strong> · Công ty mẫu Acme Software của riêng bạn{until && <>, tự xoá lúc {until}</>}. Thử mở
+      bảng hỏi <em>Globex supplier security assessment</em> và bấm <em>AI soạn các câu chưa trả lời</em>: phần lớn câu
+      được lấy từ kho câu trả lời đã duyệt, chỉ vài câu mới phải gọi AI.
+    </div>
   )
 }
 

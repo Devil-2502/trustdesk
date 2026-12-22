@@ -9,7 +9,12 @@ export type Me = {
   tenantId: number
   tenantName: string
   role: Role
+  /** Phiên demo: dữ liệu mẫu, tự xoá lúc demoExpiresAt */
+  demo: boolean
+  demoExpiresAt: string | null
 }
+
+export type DemoStatus = { enabled: boolean; ready: boolean; message: string | null }
 
 export type Questionnaire = {
   id: number
@@ -246,6 +251,14 @@ export const api = {
   },
 
   me: () => json<Me>('/api/me'),
+
+  demoStatus: () => json<DemoStatus>('/api/demo'),
+
+  /** Mở một phiên demo: một công ty mẫu riêng, không cần đăng ký. */
+  async startDemo() {
+    const res = await json<{ accessToken: string }>('/api/demo/session', { method: 'POST' })
+    return res.accessToken
+  },
 
   list: () => json<Questionnaire[]>('/api/questionnaires'),
 

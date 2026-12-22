@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.trustdesk.api.demo.DemoLimits;
 import com.trustdesk.api.docservice.DocServiceClient;
 import com.trustdesk.api.docservice.EmbeddingUnavailableException;
 import com.trustdesk.api.docservice.Embeddings;
@@ -44,15 +45,17 @@ public class DocumentService {
     private final DocumentChunkRepository chunks;
     private final DocServiceClient docService;
     private final FileStorage storage;
+    private final DemoLimits demoLimits;
     private final TransactionTemplate transaction;
 
     public DocumentService(KnowledgeDocumentRepository documents, DocumentChunkRepository chunks,
-                           DocServiceClient docService, FileStorage storage,
+                           DocServiceClient docService, FileStorage storage, DemoLimits demoLimits,
                            PlatformTransactionManager transactionManager) {
         this.documents = documents;
         this.chunks = chunks;
         this.docService = docService;
         this.storage = storage;
+        this.demoLimits = demoLimits;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -67,6 +70,7 @@ public class DocumentService {
             throw new UnsupportedDocumentException("The file is empty");
         }
         Long tenantId = TenantContext.requireTenantId();
+        demoLimits.beforeUpload(tenantId); // bản demo: giới hạn số file mỗi ngày (mỗi file tốn lượt tạo embedding)
 
         // 1. Cắt chunk. File hỏng hoặc không có chữ thì dừng ở đây, chưa lưu gì.
         ParsedDocument parsed = docService.parse(filename, content);

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.trustdesk.api.demo.DemoLimits;
 import com.trustdesk.api.claims.ClaimRepository;
 import com.trustdesk.api.claims.ClaimsPolicy;
 import com.trustdesk.api.docservice.DocServiceClient;
@@ -57,13 +58,15 @@ public class AnswerDraftService {
     private final AnswerVerifier verifier;
     private final Permissions permissions;
     private final LlmThrottle throttle;
+    private final DemoLimits demoLimits;
     private final Clock clock;
     private final TransactionTemplate transaction;
 
     public AnswerDraftService(QuestionnaireRepository questionnaires, QuestionRepository questions,
                               AnswerCitationRepository citations, ClaimRepository claims, AnswerUsageRepository usage,
                               AnswerLibrary library, RetrievalService retrieval, DocServiceClient docService,
-                              AnswerVerifier verifier, Permissions permissions, LlmThrottle throttle, Clock clock,
+                              AnswerVerifier verifier, Permissions permissions, LlmThrottle throttle,
+                              DemoLimits demoLimits, Clock clock,
                               PlatformTransactionManager transactionManager) {
         this.questionnaires = questionnaires;
         this.questions = questions;
@@ -76,6 +79,7 @@ public class AnswerDraftService {
         this.verifier = verifier;
         this.permissions = permissions;
         this.throttle = throttle;
+        this.demoLimits = demoLimits;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -115,6 +119,7 @@ public class AnswerDraftService {
                     List.of()), sources);
                 usageRow = null;
             } else {
+                demoLimits.beforeLlmCall(TenantContext.requireTenantId()); // bản demo: hạn mức lượt gọi AI
                 throttle.acquire();
                 DraftResult draft = docService.draft(questionText, sources.stream()
                     .map(c -> new DraftSource(c.chunkId(), c.heading(), c.text()))

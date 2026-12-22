@@ -39,6 +39,9 @@ public class SecurityConfig {
                 // /error phải mở, nếu không lỗi 400/409 ở endpoint công khai sẽ bị che thành 401
                 .requestMatchers("/api/health", "/actuator/health", "/error").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+                // Trang đăng nhập hỏi demo có bật không và mở phiên demo, trước khi có token
+                .requestMatchers(HttpMethod.GET, "/api/demo").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/demo/session").permitAll()
                 .anyRequest().authenticated())
             .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
         return http.build();

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { api } from '../api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, type DemoStatus } from '../api'
 
 type Props = { onToken: (token: string) => void }
 
@@ -10,6 +10,35 @@ export function LoginPage({ onToken }: Props) {
   const [tenantName, setTenantName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [demo, setDemo] = useState<DemoStatus | null>(null)
+
+  // Máy chủ demo công khai bật nút "Thử demo"; máy dev thì không hiện gì.
+  // Dữ liệu mẫu đang nạp thì hỏi lại mỗi 10 giây, sẵn sàng là nút tự bật.
+  useEffect(() => {
+    let timer: number | undefined
+    const check = () =>
+      api
+        .demoStatus()
+        .then((status) => {
+          setDemo(status)
+          if (status.enabled && !status.ready) timer = window.setTimeout(check, 10_000)
+        })
+        .catch(() => {})
+    check()
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  async function tryDemo() {
+    setError(null)
+    setBusy(true)
+    try {
+      onToken(await api.startDemo())
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không mở được bản demo.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -39,6 +68,20 @@ export function LoginPage({ onToken }: Props) {
         <span className="logo">TD</span>
         <h1>TrustDesk</h1>
         <p>Trả lời bảng câu hỏi bảo mật nhanh hơn, vẫn giữ nguyên file Excel của khách hàng.</p>
+        {demo?.enabled && (
+          <div className="demo-cta">
+            <button type="button" className="primary" onClick={tryDemo} disabled={busy || !demo.ready}>
+              Thử bản demo, không cần đăng ký
+            </button>
+            <p className="muted small">
+              {demo.ready
+                ? 'Một công ty mẫu của riêng bạn, có sẵn policy và bảng hỏi, tự xoá sau 24 giờ.'
+                : demo.message?.startsWith('The demo data could not')
+                  ? 'Chưa chuẩn bị được dữ liệu demo, máy chủ sẽ tự thử lại sau.'
+                  : 'Dữ liệu demo đang được chuẩn bị (vài phút), nút sẽ tự bật khi xong.'}
+            </p>
+          </div>
+        )}
       </div>
 
       <form className="panel auth-form" onSubmit={submit}>

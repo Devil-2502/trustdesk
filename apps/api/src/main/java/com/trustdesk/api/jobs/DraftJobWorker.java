@@ -21,6 +21,7 @@ import com.trustdesk.api.answering.AnswerDraftService;
 import com.trustdesk.api.answering.DraftHook;
 import com.trustdesk.api.answering.VerifiedDraft;
 import com.trustdesk.api.common.NotFoundException;
+import com.trustdesk.api.demo.DemoLimitException;
 import com.trustdesk.api.docservice.DraftUnavailableException;
 import com.trustdesk.api.questionnaire.InvalidAnswerStateException;
 import com.trustdesk.api.questionnaire.Question;
@@ -200,6 +201,9 @@ public class DraftJobWorker implements SmartLifecycle {
             publish(item);
         } catch (LeaseLostException e) {
             log.warn("{}: another worker took over, result discarded", e.getMessage());
+        } catch (DemoLimitException e) {
+            // Bản demo hết lượt gọi AI trong ngày: thử lại cũng vô ích
+            finish(item, DraftJobStore.ITEM_FAILED, null, e.getMessage());
         } catch (DraftUnavailableException e) {
             if (e.isRetryable()) {
                 retryOrFail(item, e.getMessage());

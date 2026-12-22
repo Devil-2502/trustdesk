@@ -10,4 +10,7 @@ public interface FileStorage {
     InputStream open(String key);
 
     void delete(String key);
+
+    /** Xoá mọi file có key bắt đầu bằng prefix, ví dụ "42/" là toàn bộ file của tenant 42. */
+    void deletePrefix(String prefix);
 }
