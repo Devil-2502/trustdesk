@@ -94,6 +94,27 @@ export type Usage = {
   librarySavings: number
 }
 
+export type DraftJobStatus = 'RUNNING' | 'DONE' | 'CANCELLED'
+
+/** Tiến độ job soạn nháp chạy nền (một câu = một việc). */
+export type DraftJob = {
+  id: number
+  questionnaireId: number
+  status: DraftJobStatus
+  total: number
+  pending: number
+  running: number
+  done: number
+  skipped: number
+  failed: number
+  cancelled: number
+  llmCalls: number
+  libraryHits: number
+  lastError: string | null
+  createdAt: string
+  finishedAt: string | null
+}
+
 export type Draft = {
   answer: string
   answerType: AnswerType
@@ -268,6 +289,19 @@ export const api = {
 
   usage: (id: number) => json<Usage>(`/api/questionnaires/${id}/usage`),
 
+  /** Tạo job soạn mọi câu chưa trả lời; đang có job chạy thì nhận lại job đó. */
+  startDraftJob: (questionnaireId: number) =>
+    json<DraftJob>(`/api/questionnaires/${questionnaireId}/draft-jobs`, { method: 'POST' }),
+
+  async latestDraftJob(questionnaireId: number): Promise<DraftJob | null> {
+    const res = await send(`/api/questionnaires/${questionnaireId}/draft-jobs/latest`)
+    return res.status === 204 ? null : ((await res.json()) as DraftJob)
+  },
+
+  cancelDraftJob: (jobId: number) => json<DraftJob>(`/api/draft-jobs/${jobId}`, { method: 'DELETE' }),
+
+  watchDraftJob,
+
   members: () => json<Member[]>('/api/team/members'),
 
   addMember: (member: { email: string; role: Role; password?: string }) =>
@@ -328,6 +362,49 @@ export const api = {
     link.remove()
     URL.revokeObjectURL(url)
   },
+}
+
+/**
+ * Theo dõi tiến độ job qua Server-Sent Events.
+ *
+ * Dùng fetch đọc stream thay vì EventSource: EventSource không gửi được header Authorization, mà đưa token
+ * lên URL thì token sẽ nằm trong log của proxy. Mất kết nối giữa chừng thì tự nối lại; job kết thúc thì dừng.
+ */
+async function watchDraftJob(jobId: number, onProgress: (job: DraftJob) => void, signal: AbortSignal) {
+  let last: DraftJob | null = null
+  for (let attempt = 0; !signal.aborted && attempt < 20; attempt++) {
+    try {
+      const res = await send(`/api/draft-jobs/${jobId}/events`, { signal })
+      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer = ''
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += value
+        // Mỗi sự kiện kết thúc bằng một dòng trống
+        let end: number
+        while ((end = buffer.search(/\r?\n\r?\n/)) >= 0) {
+          const block = buffer.slice(0, end)
+          buffer = buffer.slice(end).replace(/^\r?\n\r?\n/, '')
+          const data = block
+            .split(/\r?\n/)
+            .filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice(5))
+            .join('\n')
+          if (data) {
+            last = JSON.parse(data) as DraftJob
+            onProgress(last)
+          }
+        }
+      }
+      if (last && last.status !== 'RUNNING') return
+    } catch (e) {
+      if (signal.aborted) return
+      if (e instanceof ApiError && e.status !== 0) throw e
+    }
+    // Rớt mạng hoặc API khởi động lại: chờ chút rồi nối lại, server gửi lại trạng thái mới nhất
+    await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * 2 ** attempt, 10_000)))
+  }
 }
 
 /** Ưu tiên filename* (UTF-8, giữ được tên tiếng Việt), không có thì dùng filename. */

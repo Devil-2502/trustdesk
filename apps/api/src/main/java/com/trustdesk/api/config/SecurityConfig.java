@@ -17,6 +17,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import com.trustdesk.api.security.JwtAuthenticationFilter;
 import com.trustdesk.api.security.JwtService;
 
+import jakarta.servlet.DispatcherType;
+
 /** API stateless xác thực bằng JWT. */
 @Configuration
 @EnableWebSecurity
@@ -32,6 +34,8 @@ public class SecurityConfig {
             // Thiếu hoặc sai token: trả 401 thay vì 403 mặc định
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
+                // SSE: request gốc đã được xác thực; lần dispatch ASYNC sau đó (khi stream kết thúc) không mang JWT
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 // /error phải mở, nếu không lỗi 400/409 ở endpoint công khai sẽ bị che thành 401
                 .requestMatchers("/api/health", "/actuator/health", "/error").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()

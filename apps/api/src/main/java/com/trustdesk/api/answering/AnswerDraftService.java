@@ -44,7 +44,7 @@ import com.trustdesk.api.tenant.TenantContext;
 @Service
 public class AnswerDraftService {
 
-    static final String LIBRARY_MODEL = "approved-answer-library";
+    public static final String LIBRARY_MODEL = "approved-answer-library";
 
     private final QuestionnaireRepository questionnaires;
     private final QuestionRepository questions;
@@ -56,13 +56,14 @@ public class AnswerDraftService {
     private final DocServiceClient docService;
     private final AnswerVerifier verifier;
     private final Permissions permissions;
+    private final LlmThrottle throttle;
     private final Clock clock;
     private final TransactionTemplate transaction;
 
     public AnswerDraftService(QuestionnaireRepository questionnaires, QuestionRepository questions,
                               AnswerCitationRepository citations, ClaimRepository claims, AnswerUsageRepository usage,
                               AnswerLibrary library, RetrievalService retrieval, DocServiceClient docService,
-                              AnswerVerifier verifier, Permissions permissions, Clock clock,
+                              AnswerVerifier verifier, Permissions permissions, LlmThrottle throttle, Clock clock,
                               PlatformTransactionManager transactionManager) {
         this.questionnaires = questionnaires;
         this.questions = questions;
@@ -74,16 +75,27 @@ public class AnswerDraftService {
         this.docService = docService;
         this.verifier = verifier;
         this.permissions = permissions;
+        this.throttle = throttle;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
     public VerifiedDraft draft(Long questionnaireId, Long questionId) {
         permissions.requireCanAnswer();
+        return generate(questionnaireId, questionId, DraftHook.NONE);
+    }
+
+    /**
+     * Soạn và lưu, không kiểm tra quyền: job chạy nền đã kiểm tra lúc người dùng tạo job.
+     *
+     * @param hook {@link DraftHook#afterSave} chạy trong transaction lưu câu trả lời
+     */
+    public VerifiedDraft generate(Long questionnaireId, Long questionId, DraftHook hook) {
         // 1. Đọc câu hỏi; câu đã duyệt thì dừng luôn
         String questionText = transaction.execute(status -> {
             Question question = loadQuestion(questionnaireId, questionId);
             requireNotApproved(question);
+            hook.check(question);
             return question.getText();
         });
 
@@ -103,6 +115,7 @@ public class AnswerDraftService {
                     List.of()), sources);
                 usageRow = null;
             } else {
+                throttle.acquire();
                 DraftResult draft = docService.draft(questionText, sources.stream()
                     .map(c -> new DraftSource(c.chunkId(), c.heading(), c.text()))
                     .toList());
@@ -119,6 +132,7 @@ public class AnswerDraftService {
                 LocalDate.now(clock));
             Question question = loadQuestion(questionnaireId, questionId);
             requireNotApproved(question); // có thể vừa được duyệt trong lúc chờ LLM
+            hook.check(question);
             if (hit.isPresent()) {
                 question.applyLibraryAnswer(result.answer(), result.answerType().name(), result.confidence().name(),
                     result.status(), result.warnings());
@@ -139,6 +153,7 @@ public class AnswerDraftService {
                     c.quote(), c.pageStart(), c.pageEnd()));
             }
             citations.saveAll(rows);
+            hook.afterSave(result);
             return result;
         });
     }

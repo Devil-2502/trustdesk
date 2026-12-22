@@ -24,7 +24,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  */
 @SpringBootTest(properties = {
     "trustdesk.jwt.secret=test-secret-test-secret-test-secret-0001",
-    "trustdesk.storage.dir=target/test-uploads"
+    "trustdesk.storage.dir=target/test-uploads",
+    // Không chạy worker nền trong test: test job gọi worker.runOnce() để chạy tuần tự, kiểm chứng được.
+    // (Mỗi lớp test có thể tạo một Spring context riêng; worker nền của context cũ sẽ tranh việc với mock mới.)
+    "trustdesk.jobs.enabled=false",
+    "trustdesk.jobs.backoff-base=PT0S"
 })
 @AutoConfigureMockMvc
 public abstract class AbstractIntegrationTest {

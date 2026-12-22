@@ -100,6 +100,11 @@ More detail in [`docs/`](docs/).
 | `DELETE` | `/api/documents/{id}` | Bearer | Remove a document and its chunks |
 | `POST` | `/api/questionnaires/{id}/questions/{qid}/draft` | Bearer | AI-drafted answer with **verified** citations, confidence and review status; saved on the question (409 if already approved) |
 | `PUT` | `/api/questionnaires/{id}/questions/{qid}/status` | Bearer | Approve (`APPROVED`), reopen (`DRAFT`) or flag (`NEEDS_REVIEW`) an answer |
+| `POST` | `/api/questionnaires/{id}/draft-jobs` | Bearer | Draft every unanswered question in the background (202). Already running → the same job (200) |
+| `GET` | `/api/questionnaires/{id}/draft-jobs/latest` | Bearer | Latest job of a questionnaire (204 if none) |
+| `GET` | `/api/draft-jobs/{jobId}` | Bearer | Job progress: done, skipped, failed, LLM calls vs library hits |
+| `GET` | `/api/draft-jobs/{jobId}/events` | Bearer | Server-Sent Events: one `progress` event per finished question |
+| `DELETE` | `/api/draft-jobs/{jobId}` | Bearer | Stop a job; questions not started yet are cancelled |
 | `GET` | `/api/questionnaires/{id}/usage` | Bearer | LLM calls, tokens and answers reused from the library for a questionnaire |
 | `GET` | `/api/library` | Bearer | Approved answers reused for identical questions in later questionnaires |
 | `GET` | `/api/review?status=NEEDS_REVIEW&assignee=me` | Bearer | Review queue across all questionnaires, filtered by status and assignee |
