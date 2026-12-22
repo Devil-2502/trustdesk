@@ -936,3 +936,40 @@ label.inline {
 .toolbar label.inline {
   font-size: 0.85rem;
 }
+
+/* Job soạn nháp chạy nền */
+.job-status {
+  padding: 14px 18px;
+}
+
+.job-status .progress {
+  max-width: none;
+}
+
+.job-status p {
+  margin: 8px 0 0;
+}
+
+.job-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.job-summary p {
+  flex-basis: 100%;
+}
+
+.error-text {
+  color: #b42318;
+}
+
+button.link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, api, type Citation, type Question, type Questionnaire, type QuestionStatus, type Usage } from '../api'
+import { useEffect, useMemo, useState } from 'react'
+import { ApiError, api, type Citation, type DraftJob, type Question, type Questionnaire, type QuestionStatus, type Usage } from '../api'
 import { AnswerTypeBadge, ConfidenceBadge } from '../components/AnswerBadges'
 import { SourcePanel } from '../components/SourcePanel'
 import { StatusBadge } from '../components/StatusBadge'
@@ -24,14 +24,42 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
   const [source, setSource] = useState<Citation | null>(null)
-  const [batch, setBatch] = useState<{ done: number; total: number } | null>(null)
+  const [job, setJob] = useState<DraftJob | null>(null)
   const [usage, setUsage] = useState<Usage | null>(null)
-  const stopBatch = useRef(false)
+  const running = job?.status === 'RUNNING'
+  const runningJobId = running ? job.id : null
 
   useEffect(() => {
     api.questions(questionnaire.id).then(setQuestions).catch((e: Error) => setError(e.message))
     api.usage(questionnaire.id).then(setUsage).catch(() => {})
+    // Mở lại trang khi job vẫn đang chạy: tiếp tục hiện tiến độ
+    api.latestDraftJob(questionnaire.id).then((latest) => {
+      if (latest?.status === 'RUNNING') setJob(latest)
+    }).catch(() => {})
   }, [questionnaire.id])
+
+  // Theo dõi job đang chạy qua SSE; mỗi câu xong thì đọc lại danh sách để thấy câu trả lời mới
+  useEffect(() => {
+    if (runningJobId === null) return
+    const controller = new AbortController()
+    let processed = -1
+    api
+      .watchDraftJob(
+        runningJobId,
+        (progress) => {
+          setJob(progress)
+          const now = progress.done + progress.skipped + progress.failed + progress.cancelled
+          if (now !== processed || progress.status !== 'RUNNING') {
+            processed = now
+            api.questions(questionnaire.id).then(setQuestions).catch(() => {})
+            api.usage(questionnaire.id).then(setUsage).catch(() => {})
+          }
+        },
+        controller.signal,
+      )
+      .catch((e: Error) => setError(e.message))
+    return () => controller.abort()
+  }, [runningJobId, questionnaire.id])
 
   const total = questions?.length ?? 0
   const answered = questions?.filter((q) => q.answer).length ?? 0
@@ -51,29 +79,24 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
     api.usage(questionnaire.id).then(setUsage).catch(() => {})
   }
 
+  /** Soạn chạy nền trên server: đóng tab hay mất mạng thì job vẫn chạy tiếp. */
   async function draftAll() {
-    const targets = (questions ?? []).filter((q) => !q.answer)
-    if (targets.length === 0) return
     setError(null)
-    stopBatch.current = false
-    setBatch({ done: 0, total: targets.length })
-    for (let i = 0; i < targets.length && !stopBatch.current; i++) {
-      try {
-        await api.draft(questionnaire.id, targets[i].id)
-      } catch (e) {
-        setError(
-          e instanceof ApiError && e.status === 503
-            ? `Dừng ở câu ${targets[i].location}: ${e.message}`
-            : e instanceof Error
-              ? e.message
-              : 'Có lỗi xảy ra.',
-        )
-        break
-      }
-      setBatch({ done: i + 1, total: targets.length })
+    try {
+      setJob(await api.startDraftJob(questionnaire.id))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không tạo được job.')
     }
-    await refresh()
-    setBatch(null)
+  }
+
+  async function cancelJob() {
+    if (!job) return
+    try {
+      setJob(await api.cancelDraftJob(job.id))
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không dừng được job.')
+    }
   }
 
   async function download() {
@@ -122,12 +145,12 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
           </p>
         </div>
         <div className="summary-actions">
-          <button type="button" onClick={remap} disabled={!!batch}>
+          <button type="button" onClick={remap} disabled={running}>
             Chọn lại cột
           </button>
-          {batch ? (
-            <button type="button" onClick={() => (stopBatch.current = true)}>
-              Dừng ({batch.done}/{batch.total})
+          {running ? (
+            <button type="button" onClick={cancelJob}>
+              Dừng ({job.done + job.skipped + job.failed}/{job.total})
             </button>
           ) : (
             <button type="button" onClick={draftAll} disabled={!questions || answered === total}>
@@ -140,6 +163,7 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
         </div>
       </section>
 
+      {job && <JobStatus job={job} onClose={() => setJob(null)} />}
       {error && <p className="error">{error}</p>}
 
       <section className="panel">
@@ -168,7 +192,7 @@ export function QuestionsView({ questionnaire, onRemap }: Props) {
               key={`${q.id}-${q.answeredBy}-${q.status}-${q.answer ?? ''}`}
               questionnaireId={questionnaire.id}
               question={q}
-              busy={!!batch}
+              busy={running}
               onSaved={replace}
               onConflict={refresh}
               onDrafted={refresh}
@@ -191,6 +215,43 @@ type RowProps = {
   onConflict: () => Promise<void>
   onDrafted: () => Promise<void>
   onOpenSource: (c: Citation) => void
+}
+
+/** Tiến độ job chạy nền; xong thì tóm tắt kết quả. */
+function JobStatus({ job, onClose }: { job: DraftJob; onClose: () => void }) {
+  const processed = job.done + job.skipped + job.failed + job.cancelled
+  const percent = job.total ? Math.round((processed / job.total) * 100) : 100
+  const waitingRetry = job.status === 'RUNNING' && job.lastError && job.pending > 0
+  return (
+    <section className="panel job-status" aria-live="polite">
+      {job.status === 'RUNNING' ? (
+        <>
+          <div className="progress-label">
+            AI đang soạn <strong>{processed}/{job.total}</strong> câu ({percent}%) · chạy trên server, có thể đóng
+            trang
+          </div>
+          <div className="progress">
+            <div style={{ width: `${percent}%` }} />
+          </div>
+          {waitingRetry && <p className="muted small">Đang chờ thử lại sau lỗi tạm thời: {job.lastError}</p>}
+        </>
+      ) : (
+        <div className="job-summary">
+          <span>
+            {job.status === 'CANCELLED' ? 'Đã dừng' : 'Xong'}: <strong>{job.llmCalls}</strong> câu AI soạn ·{' '}
+            <strong>{job.libraryHits}</strong> câu lấy từ kho đã duyệt
+            {job.skipped > 0 && <> · {job.skipped} câu bỏ qua (đã có người trả lời)</>}
+            {job.failed > 0 && <strong className="error-text"> · {job.failed} câu lỗi</strong>}
+            {job.cancelled > 0 && <> · {job.cancelled} câu chưa soạn</>}
+          </span>
+          <button type="button" className="link" onClick={onClose}>
+            Ẩn
+          </button>
+          {job.failed > 0 && job.lastError && <p className="muted small">Lỗi gần nhất: {job.lastError}</p>}
+        </div>
+      )}
+    </section>
+  )
 }
 
 function QuestionRow({ questionnaireId, question, busy, onSaved, onConflict, onDrafted, onOpenSource }: RowProps) {

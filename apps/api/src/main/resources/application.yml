@@ -34,3 +34,13 @@ trustdesk:
     dir: ${STORAGE_DIR:./data/uploads}   # nơi lưu file Excel gốc khách upload
   doc-service:
     url: ${DOC_SERVICE_URL:http://localhost:8000}   # FastAPI: cắt chunk và tạo embedding
+  llm:
+    min-interval: ${LLM_MIN_INTERVAL:PT0S}   # giãn cách giữa hai lần gọi LLM; PT4S ≈ 15 request/phút (Gemini free tier)
+  jobs:
+    enabled: ${JOBS_ENABLED:true}   # worker soạn nháp chạy nền
+    workers: ${JOBS_WORKERS:2}      # số thread; nhiều container API cũng chạy chung được nhờ SKIP LOCKED
+    poll-interval: PT1S             # hàng đợi trống thì nghỉ bao lâu rồi hỏi lại
+    lease: PT2M                     # worker giữ một câu tối đa bao lâu; chết giữa chừng thì sau chừng đó câu quay lại hàng đợi
+    max-attempts: 5                 # lỗi tạm thời (429, LLM quá tải) thử lại tối đa bấy nhiêu lần
+    backoff-base: PT5S              # chờ ~5s, ~10s, ~20s... giữa các lần thử
+    backoff-max: PT2M

@@ -102,9 +102,9 @@ public class HttpDocServiceClient implements DocServiceClient {
                 .body(DraftResult.class);
         } catch (RestClientResponseException e) {
             throw new DraftUnavailableException(
-                "Drafting failed (" + e.getStatusCode().value() + "): " + detail(e));
+                "Drafting failed (" + e.getStatusCode().value() + "): " + detail(e), e.getStatusCode().value());
         } catch (ResourceAccessException e) {
-            throw new DraftUnavailableException("Document service is not reachable");
+            throw new DraftUnavailableException("Document service is not reachable", DraftUnavailableException.NO_RESPONSE);
         }
     }
 
