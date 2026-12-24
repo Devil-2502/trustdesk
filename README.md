@@ -252,3 +252,7 @@ eval/             answer-quality, retrieval and library-savings evaluations
 samples/          sample policies and questionnaires (fictional company "Acme Software")
 scripts/          smoke test, kill test, backups
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Lê Trung Bảo. The sample policies describe a fictional company.
