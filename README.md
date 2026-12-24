@@ -2,186 +2,253 @@
 
 [![CI](https://github.com/Devil-2502/trustdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/Devil-2502/trustdesk/actions/workflows/ci.yml)
 
-**AI-assisted answering for security questionnaires, with verifiable citations and a human in the loop.**
+**AI-assisted answering for security questionnaires, with citations you can verify and a human in the loop.**
 
-B2B vendors regularly receive 150–300 question security questionnaires (SIG, CAIQ, custom Excel sheets) from enterprise customers. Filling one in means digging through policies and past answers, and typically takes 5–15 hours. TrustDesk imports the customer's Excel file, drafts each answer from the company's own policies with citations, lets reviewers approve them, and exports the file back in its original format.
+B2B vendors keep receiving 150–300-question security questionnaires (SIG, CAIQ, custom Excel sheets) from
+enterprise customers. Filling one in means digging through policies and past answers for 5–15 hours.
+TrustDesk imports the customer's own Excel file, drafts every answer from the company's policies with an exact
+quote as evidence, routes uncertain answers to reviewers, reuses approved answers on the next questionnaire,
+and exports the file back with its formatting intact.
 
-> **Status: v0.6 (background jobs, measured AI quality).** Upload policies and a customer questionnaire; a background job drafts every answer from your own policies while you watch progress live, every citation is checked against the source text, and your team reviews and approves before exporting the original Excel file. On 50 CAIQ-style questions the AI picks the right answer **50/50** times and says "not enough information" instead of inventing on all 6 questions the policies do not cover; the job survives the API being killed mid-run with no duplicate writes. Approved answers are reused on the next questionnaire (85% fewer LLM calls). Deployment and a public demo come next — see the [roadmap](#roadmap).
+<!-- Live demo link and GIF are added after deployment:
+**[Try the live demo →](https://trustdesk.example)** (no sign-up; your own sample company, deleted after 24 hours)
+![TrustDesk demo](docs/media/demo.gif)
+-->
 
----
+## Results at a glance
 
-## What works today (v0.6)
+Every number below comes from a script in this repository that anyone can re-run.
 
-- **Draft a whole questionnaire in the background**: one click starts a job on the server; progress streams to the browser over Server-Sent Events, and closing the tab does not stop it. Workers claim questions with `SELECT … FOR UPDATE SKIP LOCKED`, so several workers (or API containers) never draft the same question.
-- **Survives crashes, never writes twice**: each claimed question carries a lease; saving the answer and marking the question done happen in one transaction, only if the lease is still held. Killing the API container mid-job (`docker compose kill api`): the job resumed on its own, 50/50 questions done, 0 duplicates. [Report](docs/kill-test.md).
-- **Rate limits handled**: 429 and "model overloaded" errors are retried with exponential backoff and jitter; a missing API key fails at once instead of retrying. LLM calls are paced to fit the free tier.
-- **AI quality measured on every relevant PR**: 50 CAIQ-style questions with expected answers. Latest run: right answer type 50/50, right policy cited 44/44, "not enough information" on 6/6 uncovered questions, 0 Yes/No answers without a verified citation. Runs in GitHub Actions when a PR has the `eval` label and fails below 80%. [Report](docs/answer-eval.md).
+| What is measured | Result | How |
+|---|---|---|
+| Right answer type on 50 CAIQ-style questions | **50/50** | [`eval/answer_eval.py`](eval/answer_eval.py) · [report](docs/answer-eval.md), also runs in CI |
+| Right policy cited (questions the policies cover) | **44/44** | same eval |
+| Says "not enough information" when the policies are silent | **6/6**, 0 invented answers | same eval |
+| Yes/No answers without a verified quote | **0** | same eval |
+| Right passage in the 6 given to the LLM (hybrid retrieval) | **20/20**, MRR 0.942 | [`eval/retrieval_eval.py`](eval/retrieval_eval.py) · [report](docs/retrieval-eval.md) |
+| LLM calls saved on a second customer's questionnaire | **85%** (7 calls for 47 questions) | [`eval/library_savings.py`](eval/library_savings.py) · [report](docs/library-savings.md) |
+| API killed mid-job (`docker compose kill api`) | job resumed, **50/50 done, 0 duplicates** | [`scripts/kill_test.py`](scripts/kill_test.py) · [report](docs/kill-test.md) |
+| Automated tests | 131 API tests on real MySQL (Testcontainers), 37 doc-service tests | CI on every pull request |
 
-- **Answer library that pays for itself**: approved answers are stored by a hash of the normalized question (numbering, control IDs like `IAM-02.`, case and punctuation ignored) and reused without calling the LLM. On a second customer's questionnaire with a different layout and wording, 40 of 47 questions came from the library: **85% fewer LLM calls, 6× fewer tokens**. Library answers still go through the certification-expiry check. [Full report](docs/library-savings.md).
-- **Team review**: a review queue across all questionnaires, filtered by status and assignee ("mine", "unassigned"), with pagination. Owners and reviewers assign questions; roles decide who can edit, approve or only read.
-- **No lost edits**: optimistic locking on every question; if two people save the same answer, the second gets a clear conflict instead of overwriting.
-- **Usage you can see**: every LLM call is logged with its token counts; each questionnaire shows LLM calls, tokens and library hits.
-- **Indexes checked with `EXPLAIN`**: the queue queries went from scanning 126 rows to an 11-row index range. [Notes](docs/indexes.md).
+## How it works
 
-- **AI-drafted answers with verified citations**: for each question, the 6 most relevant policy chunks go to Gemini (structured JSON output, temperature 0). The API then checks every citation: it must point to one of those 6 chunks and the quote must appear **verbatim** in it. Fabricated or paraphrased citations are removed and the answer is sent for review.
-- **Confidence computed by the system, not the model**: HIGH only for a Yes/No backed by verified citations; partial answers, rejected citations or "not enough information" become `NEEDS_REVIEW`.
-- **Says "not enough information" instead of inventing**: questions the policies do not cover are answered as such (checked on two deliberately uncovered questions).
-- **Certification claims with expiry dates**: a "Yes" to a SOC 2 / ISO 27001 / PCI DSS question stays high-confidence only if a non-expired claim is on file. On the sample data, the policy cites a SOC 2 report for Jan–Jun 2025, so the AI's "Yes" is flagged: *SOC 2 evidence expired on 2026-06-30*.
-- **Review workflow**: draft, review, approve; approved answers are locked and cannot be overwritten by the AI. Clicking a citation opens the source passage with the quote highlighted.
+1. **Upload policies** (`.pdf`, `.docx`, `.md`, `.txt`). They are split along headings into ~500-token chunks and
+   embedded with Gemini.
+2. **Upload the customer's questionnaire** (`.xlsx`) and click the question column, the answer column and the first
+   row. Merged group headers and blank rows are skipped.
+3. **Draft everything in the background.** For each question, the answer library is checked first; otherwise the
+   6 most relevant chunks (full-text + vectors) go to the LLM, which must return an answer type and verbatim
+   quotes. Progress streams to the browser live.
+4. **The system checks the AI.** Each quote must appear word for word in a chunk the model was actually given.
+   Confidence is computed, not self-reported; certification answers are blocked when the SOC 2 / ISO evidence on
+   file has expired. Anything uncertain lands in the review queue.
+5. **Review and approve.** Click a citation to see the source passage highlighted. Approved answers are locked and
+   enter the library, so the next questionnaire asking the same thing costs no LLM call.
+6. **Export** the customer's original file: only the answer cells change; dropdowns, styles, merged cells and other
+   sheets survive.
 
-- **Knowledge base**: upload policies (`.pdf`, `.docx`, `.md`, `.txt`); they are split into ~500-token chunks along headings and embedded with Gemini (`gemini-embedding-001`, 768 dims).
-- **Hybrid retrieval**: MySQL FULLTEXT + vector similarity, fused with Reciprocal Rank Fusion. Falls back to full-text if embeddings are unavailable.
-- **Measured, not guessed**: `eval/retrieval_eval.py` compares full-text, vector and hybrid on 20 questions with known answers. Hybrid: hit@6 20/20, hit@1 18/20, MRR 0.942. [Full report](docs/retrieval-eval.md).
+## Features
 
-- **Excel import**: upload the customer's `.xlsx`, preview any sheet, click the question column, the answer column and the first row. Group headers (merged cells) and blank rows are skipped; formulas are evaluated.
-- **Answer editor**: every question keeps its exact cell (`Questionnaire!C12`); answers autosave, with progress and an "unanswered" filter.
-- **Export that keeps the customer's file intact**: only the answer cells change; merged cells, dropdowns, styles and other sheets survive. Covered by round-trip tests.
-- **Web app**: sign up / log in, drag-and-drop upload, column picker that guesses the mapping for you.
+**AI answers you can check**
+- Structured JSON output (temperature 0), citations verified against the source text, fabricated quotes removed.
+- Confidence computed by the system: HIGH only for a Yes/No backed by a verified quote.
+- Certification claims (SOC 2, ISO 27001, PCI DSS) with expiry dates gate "Yes" answers.
+- Answer library: approved answers reused by a hash of the normalized question (numbering, control IDs such as
+  `IAM-02.`, case and punctuation ignored).
 
-- **Multi-tenant accounts**: one user can belong to several companies, with a different role in each (`OWNER`, `ANSWERER`, `REVIEWER`, `VIEWER`).
-- **JWT authentication**: register, log in, `GET /api/me`; stateless, 1-hour tokens.
-- **Automatic tenant isolation**: every database query is filtered by the caller's tenant without developers writing `WHERE tenant_id = ?`. Proven by integration tests against a real MySQL.
-- **One-command local stack** with Docker Compose, and CI on every pull request.
+**Built for a team**
+- Multi-tenant: one user can belong to several companies with a different role in each
+  (`OWNER`, `REVIEWER`, `ANSWERER`, `VIEWER`); roles are read from the database on every request.
+- Review queue across questionnaires, filtered by status and assignee; assignment to reviewers.
+- Optimistic locking: two people saving the same answer get a conflict instead of a silent overwrite.
+- LLM usage per questionnaire: calls, tokens, library hits.
+
+**Reliable under load and failure**
+- Background jobs claimed with `SELECT … FOR UPDATE SKIP LOCKED`; leases make saving exactly-once.
+- Rate limits (429, "model overloaded") retried with exponential backoff and jitter; LLM calls paced to the quota.
+- Live progress over Server-Sent Events; closing the tab does not stop the job.
+
+**Ready to show**
+- Public demo mode: each visitor gets a private copy of a seeded sample company, cloned in SQL with no LLM calls,
+  deleted after 24 hours; Bucket4j limits sessions per IP and the daily AI budget.
+- One-command local stack; production compose with Caddy (automatic HTTPS), backups and a deploy guide.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[Browser] --> W[web<br/>React + TypeScript<br/>nginx]
-    W -- /api --> A[api<br/>Spring Boot 3<br/>Security · JPA · Flyway]
-    A -- parse · embed · draft --> D[doc-service<br/>FastAPI<br/>parse · chunk · embed · draft]
-    A --> M[(MySQL 8.4<br/>FULLTEXT + vectors)]
-    D --> G[Gemini API<br/>embeddings · generateContent]
+    U((Browser)) -- HTTPS --> C[Caddy<br/>TLS, security headers]
+    C --> W[web<br/>React + TypeScript<br/>nginx]
+    W -- /api, SSE --> A
+    subgraph A[api · Spring Boot 3 · Java 21]
+        direction TB
+        R[REST + Security<br/>JWT, roles, tenant filter]
+        J[Draft job workers<br/>SKIP LOCKED, leases, backoff]
+        V[Retrieval + citation verifier<br/>claims policy, answer library]
+        S[Demo mode<br/>template cloning, Bucket4j]
+    end
+    A --> M[(MySQL 8.4<br/>FULLTEXT + vectors<br/>Flyway migrations)]
+    A -- parse · embed · draft --> D[doc-service<br/>FastAPI, stateless]
+    D --> G[Gemini API]
 ```
 
 | Component | Stack | Responsibility |
 |---|---|---|
-| `apps/web` | React, TypeScript, Vite, nginx | UI; nginx proxies `/api` and `/ai` |
-| `apps/api` | Java 21, Spring Boot 3, Spring Security, JPA, Flyway | Auth, tenancy, questionnaires, hybrid retrieval, citation verification, claims; owns the database |
-| `apps/doc-service` | Python, FastAPI | Stateless: document parsing and chunking, Gemini embeddings and answer drafting (no database, never trusted) |
-| MySQL | 8.4 | Schema managed by Flyway migrations |
+| `apps/web` | React 19, TypeScript, Vite, nginx | UI; nginx serves the app and proxies `/api` |
+| `apps/api` | Java 21, Spring Boot 3, Spring Security, JPA, Flyway, Bucket4j | Auth, tenancy, questionnaires, retrieval, citation verification, claims, library, jobs, demo; owns the database |
+| `apps/doc-service` | Python 3.12, FastAPI | Stateless document parsing and chunking, Gemini embeddings and drafting; never trusted, never sees the database |
+| MySQL | 8.4 | Single schema shared by all tenants, isolated by `tenant_id` |
+| Caddy | 2 | Production only: HTTPS with automatic certificates, the only public entry point |
 
-## Engineering decisions
+### Architecture decisions
+
+The decisions that shape the system, with their trade-offs and the alternatives that were rejected:
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-tenant-isolation-with-hibernate-filters.md) | Shared schema; tenant isolation enforced by a Hibernate filter enabled in the transaction manager |
+| [0002](docs/adr/0002-hybrid-retrieval-in-mysql.md) | Hybrid retrieval in MySQL (FULLTEXT + vectors, Reciprocal Rank Fusion) instead of a vector database |
+| [0003](docs/adr/0003-verify-citations-and-compute-confidence.md) | The system, not the model, verifies citations and decides confidence |
+| [0004](docs/adr/0004-job-queue-in-mysql-with-skip-locked.md) | Background jobs in MySQL with `SKIP LOCKED` and leases instead of a message broker |
+| [0005](docs/adr/0005-demo-tenants-cloned-from-a-template.md) | Public demo: one tenant per visitor, cloned from a seeded template |
+
+<details>
+<summary><b>More engineering decisions</b></summary>
 
 | Decision | Why |
 |---|---|
-| Tenant filter enabled in a custom `JpaTransactionManager` | Every new transaction (including the ones Spring Data opens for repositories) gets the Hibernate tenant filter. Nobody can forget to filter. |
-| `findVisibleById` (JPQL) instead of `findById` | Hibernate filters do **not** apply to `EntityManager.find()`. A JPQL query does, plus a second tenant check in the service. |
+| `findVisibleById` (JPQL) instead of `findById` | Hibernate filters do **not** apply to `EntityManager.find()`; a JPQL query does, plus a second tenant check. |
 | 404 (not 403) for another tenant's resource | Does not reveal that the id exists. |
-| Hybrid retrieval fused with Reciprocal Rank Fusion | Full-text catches exact terms (`SOC 2`, `TLS 1.2`), vectors catch paraphrases (`2FA` vs `multi-factor`). RRF merges the two rankings without tuning score scales. |
-| Certification answers are gated by a claims table | Policies go stale. A "Yes" to "Do you have a SOC 2 report?" stays high-confidence only if a non-expired claim is on file; otherwise it is flagged for review. |
-| Approved answers are reused by exact normalized-question hash | Questionnaires repeat the same questions. A SHA-256 of the normalized question (numbering, control IDs, case, spacing and punctuation removed) finds an approved answer with one indexed lookup and skips the LLM. Matching is deliberately exact: a wrong match would reuse the answer to a different question. |
-| Roles read from the database, not the JWT | A role change takes effect on the next request instead of when the old token expires. Answerers edit, reviewers approve and assign, viewers only read. |
-| Job queue in MySQL with `FOR UPDATE SKIP LOCKED` | No extra broker to run. Workers skip rows another worker holds instead of waiting, so throughput scales with workers and no question is drafted twice. |
-| Lease + "save and mark done" in one transaction | A worker that dies mid-question loses its lease and the question is redrafted; a worker that comes back late cannot save, because its lease token no longer matches. At-least-once drafting, exactly-once saving. |
-| One running job per questionnaire enforced by a unique key | `UNIQUE (questionnaire_id, active)` with `active = NULL` once finished: two clicks (or two users) get the same job, without a check-then-insert race. |
-| SSE read with `fetch`, not `EventSource` | `EventSource` cannot send an `Authorization` header; putting the JWT in the URL would leak it into proxy logs. |
-| AI eval behind a PR label | Real LLM calls cost quota and minutes, so the 50-question eval runs only when a change can affect answers (prompt, chunking, retrieval) and blocks the PR below 80%. |
-| Optimistic locking on questions | Two reviewers editing the same answer: the second save gets 409 instead of silently overwriting the first. |
-| Native SQL always filters `tenant_id` explicitly | Hibernate filters do not apply to native queries, so the retrieval SQL carries the tenant condition itself, and a test proves another tenant gets nothing. |
-| Export edits the customer's own workbook | Only answer cells change, so merged cells, dropdowns, styles and other sheets survive. Rebuilding a new file would lose them. |
+| Native SQL always filters `tenant_id` explicitly | Hibernate filters do not apply to native queries; tests prove another tenant gets nothing. |
+| Library matching is exact on the normalized question | A wrong fuzzy match would reuse the answer to a different question. |
+| One running job per questionnaire via `UNIQUE (questionnaire_id, active)` | Two clicks or two users get the same job, without a check-then-insert race. |
+| SSE read with `fetch`, not `EventSource` | `EventSource` cannot send an `Authorization` header; a JWT in the URL would leak into proxy logs. |
+| AI eval behind a PR label | Real LLM calls cost quota and minutes; the 50-question eval runs when a change can affect answers and blocks below 80%. |
+| Export edits the customer's own workbook | Only answer cells change, so formatting survives; rebuilding a new file would lose it. |
+| doc-service not reachable from the internet in production | It spends the Gemini quota; Caddy exposes only `/ai/health`. |
 | Same error for unknown email and wrong password, plus a dummy BCrypt check | Prevents account enumeration by message or by response time. |
 | Password length capped at 72 | BCrypt silently ignores bytes beyond 72. |
-| `VARCHAR` + `CHECK` for roles, not MySQL `ENUM` | Adding a role does not require a table-locking `ALTER TABLE`. |
+| `VARCHAR` + `CHECK` instead of MySQL `ENUM` | Adding a value does not need a table-locking `ALTER TABLE`. |
+| Indexes checked with `EXPLAIN` | Review-queue queries went from scanning 126 rows to an 11-row range ([notes](docs/indexes.md)). |
 | Errors as RFC 9457 Problem Details | One consistent error shape for clients. |
 
-More detail in [`docs/`](docs/).
+</details>
 
-## API
+## Run locally
+
+Requires Docker Desktop. A free Gemini API key ([Google AI Studio](https://aistudio.google.com/apikey)) enables
+embeddings and drafting; without it, upload, Excel round-trip and full-text search still work.
+
+```bash
+cp .env.example .env          # set passwords, JWT_SECRET and GEMINI_API_KEY
+docker compose up --build
+```
+
+| URL | What |
+|---|---|
+| http://localhost:3000 | Web app (service status at `/#/status`) |
+| http://localhost:8080/api/health | API |
+| http://localhost:8000/health | Doc service |
+
+To try the demo mode locally, set `DEMO_ENABLED=true` in `.env`: the first start seeds the sample company
+(about 45 LLM calls, 3–4 minutes), then the login page shows the demo button.
+Sample policies and questionnaires live in [`samples/`](samples/).
+
+## Deploy
+
+One small VM (2 vCPU, 4 GB) runs the whole stack behind Caddy with automatic HTTPS:
+
+```bash
+cp deploy/env.prod.example .env    # set DOMAIN, secrets and GEMINI_API_KEY
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Step-by-step guide for Oracle Cloud Always Free or Azure for Students, plus backups and updates:
+[`docs/deploy.md`](docs/deploy.md).
+
+## Tests and evaluation
+
+```bash
+cd apps/api && mvn verify                                   # unit + Testcontainers integration tests
+cd apps/doc-service && pip install -r requirements-dev.txt && pytest
+cd apps/web && npm ci && npm run lint && npm run build
+
+python eval/answer_eval.py --out docs/answer-eval.md        # 50 CAIQ-style questions (needs the stack running)
+python eval/retrieval_eval.py --out docs/retrieval-eval.md  # full-text vs vector vs hybrid
+python eval/library_savings.py --out docs/library-savings.md
+python scripts/kill_test.py --out docs/kill-test.md         # kill the API mid-job, check MySQL afterwards
+```
+
+CI runs the three test suites on every pull request; adding the `eval` label also runs the 50-question AI eval
+against the full Docker stack and fails the PR below 80%. A PowerShell smoke test (26 checks) is in
+[`scripts/smoke-test.ps1`](scripts/smoke-test.ps1).
+
+<details>
+<summary><b>API reference</b></summary>
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | `GET` | `/api/health` | – | Liveness |
 | `POST` | `/api/auth/register` | – | Create user + tenant, returns a token (user becomes `OWNER`) |
 | `POST` | `/api/auth/login` | – | Returns a token; optional `tenantId` to pick a tenant |
-| `GET` | `/api/me` | Bearer | Current user, tenant and role |
-| `POST` | `/api/questionnaires` | Bearer | Create a questionnaire in the caller's tenant |
-| `GET` | `/api/questionnaires` | Bearer | List the caller's tenant's questionnaires |
-| `GET` | `/api/questionnaires/{id}` | Bearer | Get one (404 if it belongs to another tenant) |
+| `GET` | `/api/me` | Bearer | Current user, tenant, role, and whether this is a demo session |
+| `GET` | `/api/demo` | – | Whether the demo is enabled and ready |
+| `POST` | `/api/demo/session` | – | Open a demo: a private copy of the sample company, returns a token |
 | `POST` | `/api/questionnaires/upload` | Bearer | Upload a customer `.xlsx` (multipart, part `file`) |
+| `GET` | `/api/questionnaires` | Bearer | List the tenant's questionnaires |
 | `GET` | `/api/questionnaires/{id}/preview` | Bearer | Sheets and first rows, to pick columns |
 | `PUT` | `/api/questionnaires/{id}/mapping` | Bearer | Choose sheet, question/answer columns and start row; extracts questions |
-| `GET` | `/api/questionnaires/{id}/questions` | Bearer | Questions with their cell location (e.g. `Questionnaire!C12`) |
-| `PUT` | `/api/questionnaires/{id}/questions/{qid}/answer` | Bearer | Edit an answer (blank clears it) |
-| `GET` | `/api/questionnaires/{id}/export` | Bearer | Download the **original** file with answers filled in, formatting kept |
-| `POST` | `/api/documents` | Bearer | Add a policy (`.pdf`, `.docx`, `.md`, `.txt`) to the knowledge base: chunked and embedded |
-| `GET` | `/api/documents` | Bearer | List the tenant's documents |
-| `GET` | `/api/documents/{id}/chunks` | Bearer | See how a document was chunked |
-| `DELETE` | `/api/documents/{id}` | Bearer | Remove a document and its chunks |
-| `POST` | `/api/questionnaires/{id}/questions/{qid}/draft` | Bearer | AI-drafted answer with **verified** citations, confidence and review status; saved on the question (409 if already approved) |
-| `PUT` | `/api/questionnaires/{id}/questions/{qid}/status` | Bearer | Approve (`APPROVED`), reopen (`DRAFT`) or flag (`NEEDS_REVIEW`) an answer |
-| `POST` | `/api/questionnaires/{id}/draft-jobs` | Bearer | Draft every unanswered question in the background (202). Already running → the same job (200) |
+| `GET` | `/api/questionnaires/{id}/questions` | Bearer | Questions with their cell location (e.g. `Questionnaire!C12`) and citations |
+| `PUT` | `/api/questionnaires/{id}/questions/{qid}/answer` | Bearer | Edit an answer (with `version` for optimistic locking) |
+| `POST` | `/api/questionnaires/{id}/questions/{qid}/draft` | Bearer | Draft one answer with verified citations (409 if approved) |
+| `PUT` | `/api/questionnaires/{id}/questions/{qid}/status` | Bearer | Approve, reopen or flag an answer |
+| `POST` | `/api/questionnaires/{id}/draft-jobs` | Bearer | Draft every unanswered question in the background (202); already running → same job (200) |
 | `GET` | `/api/questionnaires/{id}/draft-jobs/latest` | Bearer | Latest job of a questionnaire (204 if none) |
 | `GET` | `/api/draft-jobs/{jobId}` | Bearer | Job progress: done, skipped, failed, LLM calls vs library hits |
 | `GET` | `/api/draft-jobs/{jobId}/events` | Bearer | Server-Sent Events: one `progress` event per finished question |
-| `DELETE` | `/api/draft-jobs/{jobId}` | Bearer | Stop a job; questions not started yet are cancelled |
-| `GET` | `/api/questionnaires/{id}/usage` | Bearer | LLM calls, tokens and answers reused from the library for a questionnaire |
-| `GET` | `/api/library` | Bearer | Approved answers reused for identical questions in later questionnaires |
-| `GET` | `/api/review?status=NEEDS_REVIEW&assignee=me` | Bearer | Review queue across all questionnaires, filtered by status and assignee |
-| `PUT` | `/api/questions/{qid}/assignee` | Bearer | Assign a question to a member (owner or reviewer) |
+| `DELETE` | `/api/draft-jobs/{jobId}` | Bearer | Stop a job |
+| `GET` | `/api/questionnaires/{id}/usage` | Bearer | LLM calls, tokens and library hits |
+| `GET` | `/api/questionnaires/{id}/export` | Bearer | Download the **original** file with answers filled in |
+| `POST` | `/api/documents` | Bearer | Add a policy: parsed, chunked and embedded |
+| `GET` | `/api/documents` | Bearer | List documents |
+| `GET` | `/api/documents/{id}/chunks` | Bearer | See how a document was chunked |
+| `GET` | `/api/documents/chunks/{chunkId}` | Bearer | One source passage (what a citation points to) |
+| `DELETE` | `/api/documents/{id}` | Bearer | Remove a document and its chunks |
+| `GET` | `/api/library` | Bearer | Approved answers available for reuse |
+| `GET` | `/api/review?status=NEEDS_REVIEW&assignee=me` | Bearer | Review queue across questionnaires |
+| `PUT` | `/api/questions/{qid}/assignee` | Bearer | Assign a question (owner or reviewer) |
 | `GET/POST/PUT/DELETE` | `/api/team/members` | Bearer | Team members and roles (owner only for changes) |
 | `GET` | `/api/claims` | Bearer | Certification claims (SOC 2, ISO 27001, PCI DSS) with expiry dates |
-| `PUT` | `/api/claims/{SOC2\|ISO27001\|PCI_DSS}` | Bearer | Record a claim: `held`, `validUntil`, `evidence` |
-| `GET` | `/api/search?q=...&k=6&mode=hybrid` | Bearer | Debug retrieval: the chunks the AI would get, with full-text and vector ranks (`mode`: `hybrid`, `fulltext`, `vector`) |
+| `PUT/DELETE` | `/api/claims/{SOC2\|ISO27001\|PCI_DSS}` | Bearer | Record or remove a claim: `held`, `validUntil`, `evidence` |
+| `GET` | `/api/search?q=...&k=6&mode=hybrid` | Bearer | Debug retrieval: the chunks the AI would get, with both ranks |
 
-## Run locally
-
-Requires Docker Desktop.
-
-```bash
-cp .env.example .env          # then change the passwords and JWT_SECRET
-docker compose up --build
-```
-
-| URL | What |
-|---|---|
-| http://localhost:3000 | Web app (status page at `/#/status`) |
-| http://localhost:8080/api/health | API |
-| http://localhost:8000/health | Doc service |
-
-If port 3306 is taken by another MySQL, set `MYSQL_HOST_PORT` in `.env`.
-
-## Tests
-
-```bash
-cd apps/api && mvn verify                                   # unit + Testcontainers integration tests
-cd apps/doc-service && pip install -r requirements-dev.txt && pytest
-cd apps/web && npm ci && npm run lint && npm run build
-```
-
-End-to-end smoke test against the running stack (Windows PowerShell), 26 checks covering auth, tenant isolation, Excel import/export, knowledge base and search:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
-```
-
-Crash test: kill the API container in the middle of a draft job, then check in MySQL that the job finished with no duplicate or missing answers:
-
-```bash
-python scripts/kill_test.py --out docs/kill-test.md
-```
+</details>
 
 ## Roadmap
 
 | Version | Scope | Status |
 |---|---|---|
 | v0.1 | Monorepo, Docker Compose, CI, JWT auth, multi-tenancy, isolation tests | ✅ |
-| v0.2 | Import/export Excel questionnaires, preserving the original formatting; web UI | ✅ |
-| v0.3 | Upload policies → parse, chunk, embed; hybrid retrieval (full-text + vector), retrieval eval | ✅ |
-| v0.4 | LLM-drafted answers with structured output, citation verifier, certification claims, review UI | ✅ |
-| v0.5 | Review queue, roles, optimistic locking, library of approved answers (85% fewer LLM calls on a repeat questionnaire) | ✅ |
-| v0.6 | Background jobs (SKIP LOCKED, leases, retry with backoff), live progress over SSE, 50-question AI eval in CI, crash test | ✅ |
-| v1.0 | Public demo mode, deployment | ⏳ |
+| v0.2 | Excel import/export preserving the customer's formatting; web UI | ✅ |
+| v0.3 | Policies parsed, chunked, embedded; hybrid retrieval with eval | ✅ |
+| v0.4 | LLM drafting with structured output, citation verifier, certification claims, review UI | ✅ |
+| v0.5 | Review queue, roles, optimistic locking, answer library (85% fewer LLM calls) | ✅ |
+| v0.6 | Background jobs (SKIP LOCKED, leases, backoff), SSE progress, AI eval in CI, crash test | ✅ |
+| v1.0 | Public demo mode, Bucket4j limits, production deployment with HTTPS, ADRs | ⏳ deployment in progress |
+
+Ideas after v1.0: near-duplicate question suggestions from the library, SSO for teams, Redis-backed limits and
+progress for several API instances.
 
 ## Project structure
 
 ```
 apps/
-  api/            Spring Boot backend
-  doc-service/    FastAPI document service
+  api/            Spring Boot backend (tenancy, retrieval, verifier, jobs, demo)
+  doc-service/    FastAPI: parsing, chunking, Gemini embeddings and drafting
   web/            React frontend
-docs/             guides and architecture decisions
-eval/             retrieval eval, answer-library savings, AI answer-quality eval
-samples/          sample questionnaire and policies
-scripts/          smoke tests, kill test
+deploy/           Caddyfile and production environment template
+docs/             ADRs, deploy guide, eval and test reports
+eval/             answer-quality, retrieval and library-savings evaluations
+samples/          sample policies and questionnaires (fictional company "Acme Software")
+scripts/          smoke test, kill test, backups
 ```
