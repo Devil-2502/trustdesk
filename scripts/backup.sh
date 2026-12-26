@@ -9,7 +9,7 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 mkdir -p backups
 
 # --single-transaction: bản sao nhất quán mà không khoá bảng, ứng dụng vẫn chạy bình thường
-$COMPOSE exec -T mysql sh -c 'mysqldump --single-transaction --routines -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
+$COMPOSE exec -T mysql sh -c 'mysqldump --single-transaction --routines --no-tablespaces -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
   | gzip > "backups/db-$STAMP.sql.gz"
 $COMPOSE exec -T api tar -czf - -C /data uploads > "backups/uploads-$STAMP.tar.gz"
 
