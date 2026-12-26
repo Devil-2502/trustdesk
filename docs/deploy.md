@@ -38,9 +38,20 @@ All images are multi-architecture, so x86 and ARM (Oracle Ampere) both work.
 
 ### Option B: Azure for Students
 
-1. Portal → **Virtual machines → Create**. Image: **Ubuntu Server 24.04 LTS**. Size: **B2s** (2 vCPU, 4 GB).
+1. Portal → **Virtual machines → Create**. Image: **Ubuntu Server 24.04 LTS**. Size: any 2 vCPU / 4 GB burstable
+   size the subscription offers (the live demo runs on **B2ls_v2** in **Korea Central**, about $40/month of credit).
 2. Authentication: SSH public key. Inbound ports: **HTTP (80), HTTPS (443), SSH (22)**.
-3. After creation, note the public IP. Stop the VM when you do not need it to save credit.
+3. After creation, note the public IP. Deallocate the VM when you do not need it to save credit.
+
+Pick the region with care:
+
+- Student subscriptions only allow a few regions (check with
+  `az policy assignment list --query "[].parameters.listOfAllowedLocations.value[]" -o tsv`), and many sizes show
+  `NotAvailableForSubscription` (check with `az vm list-skus -l <region> --size Standard_B2`).
+- The Gemini API rejects some locations, Hong Kong (`eastasia`) included, with
+  `400 User location is not supported for the API use`. Test from the new server before deploying:
+  `curl -s -o /dev/null -w "%{http_code}" -H "x-goog-api-key: $KEY" https://generativelanguage.googleapis.com/v1beta/models`
+  must print `200`.
 
 ## 2. Install Docker and get the code
 

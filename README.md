@@ -10,10 +10,9 @@ TrustDesk imports the customer's own Excel file, drafts every answer from the co
 quote as evidence, routes uncertain answers to reviewers, reuses approved answers on the next questionnaire,
 and exports the file back with its formatting intact.
 
-<!-- Live demo link and GIF are added after deployment:
-**[Try the live demo →](https://trustdesk.example)** (no sign-up; your own sample company, deleted after 24 hours)
-![TrustDesk demo](docs/media/demo.gif)
--->
+**[Try the live demo →](https://trustdesk.letrungbao.tech)** (no sign-up; your own sample company, deleted after 24 hours)
+
+![TrustDesk demo: drafting a 47-question supplier assessment, 37 answers reused from the approved library](docs/media/demo.gif)
 
 ## Results at a glance
 
@@ -234,7 +233,7 @@ against the full Docker stack and fails the PR below 80%. A PowerShell smoke tes
 | v0.4 | LLM drafting with structured output, citation verifier, certification claims, review UI | ✅ |
 | v0.5 | Review queue, roles, optimistic locking, answer library (85% fewer LLM calls) | ✅ |
 | v0.6 | Background jobs (SKIP LOCKED, leases, backoff), SSE progress, AI eval in CI, crash test | ✅ |
-| v1.0 | Public demo mode, Bucket4j limits, production deployment with HTTPS, ADRs | ⏳ deployment in progress |
+| v1.0 | Public demo mode, Bucket4j limits, production deployment with HTTPS, ADRs | ✅ |
 
 Ideas after v1.0: near-duplicate question suggestions from the library, SSO for teams, Redis-backed limits and
 progress for several API instances.
